@@ -74,7 +74,7 @@ runs:
 
     - name: Cache or Restore the zip
       if: ${{ steps.aws-binary-check.outputs.AWS_CLI_PREINSTALLED == 'false' }}
-      uses: actions/cache@668228422ae6a00e4ad889ee87cd7109ec5666a7  # v5.0.4
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
       id: aws-cli-cache
       with:
         path: ${{ runner.temp }}/aws-cli-cache/*.zip
@@ -107,7 +107,7 @@ runs:
 
     - name: Configure AWS Credentials
       # yamllint disable-line rule:line-length
-      uses: aws-actions/configure-aws-credentials@8df5847569e6427dd6c4fb1cf565c83acfa8afa7  # v6.0.0
+      uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd  # v6.3.0
       with:
         aws-access-key-id: ${{ inputs.aws_access_key_id }}
         aws-secret-access-key: ${{ inputs.aws_secret_access_key }}
@@ -150,6 +150,7 @@ runs:
           esac
         }
 
+<<<<<<< HEAD
         upload_file() (
           local file="$1" rel_path="${1#./}" tmp_file content_type
           local -a encoding=()
@@ -157,6 +158,24 @@ runs:
           trap 'rm -f -- "$tmp_file"' EXIT
           if [[ "$file" == *.gz || "$COMPRESS_FILES" == "false" ]]; then
             cp -a -- "$file" "$tmp_file" || return 1
+=======
+        export -f get_content_type
+
+        pushd "$ARCHIVES_PATH"
+
+        # Traverse and upload
+        find . -type f | while read -r file; do
+          tmp_file="$(mktemp).gz"              # temp gzip file
+          if [[ "$COMPRESS_FILES" == "false" ]] || \
+             [[ "${file}" == *.gz ]] ; then
+            cp -a "${file}" "${tmp_file}"      # already compressed
+            rel_path="${file#./}"              # relative path
+            if [[ "${file}" == *.gz ]] ; then
+              content_encoding="gzip"
+            else
+              content_encoding=""
+            fi
+>>>>>>> 6af1045 (gha: fix zizmor warnings)
           else
             gzip -c -- "$file" > "$tmp_file" || return 1
             rel_path+=.gz
@@ -179,10 +198,15 @@ runs:
           printf '::warning::S3 upload failed for %s\n' "$destination"
         )
 
+<<<<<<< HEAD
         if ! [[ "$UPLOAD_PARALLELISM" =~ ^[1-9][0-9]*$ ]]; then
           echo "::error::upload_parallelism must be a positive integer"
           exit 1
         fi
+=======
+          S3_ARN="s3://${S3_BUCKET}${JENKINS_HOSTNAME}"
+          S3_ARN="${S3_ARN}/${S3_PATH}/${rel_path}"
+>>>>>>> 6af1045 (gha: fix zizmor warnings)
 
         if ! [[ "$FAIL_ON_UPLOAD_ERROR" =~ ^(true|false)$ ]]; then
           echo "::error::fail_on_upload_error must be true or false"
@@ -217,6 +241,9 @@ runs:
 
     - name: Publish Link
       shell: bash
+      env:
+        S3_URL: ${{ inputs.s3_url }}
+        S3_PATH: ${{ inputs.s3_path }}
       run: |
         echo "S3 URL:"
-        echo "::notice:: ${{ inputs.s3_url }}/${{ inputs.s3_path }}"
+        echo "::notice:: $S3_URL/$S3_PATH"

@@ -19,19 +19,22 @@ runs:
     - name: Get Gerrit Environment Variables Checkpoint Artifact via GitHub API
       id: download-artifact
       shell: bash
+      env:
+        ARTIFACTS_URL: https://api.github.com/repos/${{ github.repository }}/actions/runs/${{ github.event.workflow_run.id }}/artifacts
+        GITHUB_TOKEN: ${{ inputs.GITHUB_TOKEN }}
+        WORKFLOW_RUN_ID: ${{ github.event.workflow_run.id }}
+        WORKFLOW_RUN_CONCLUSION: ${{ github.event.workflow_run.conclusion }}
       # yamllint disable rule:line-length
       run: |
         set -euo pipefail
 
         # Get the artifact download URL
-        ARTIFACTS_URL="https://api.github.com/repos/${{ github.repository }}/actions/runs/${{ github.event.workflow_run.id }}/artifacts"
-
         echo "Fetching artifacts from: $ARTIFACTS_URL"
-        echo "Workflow run ID: ${{ github.event.workflow_run.id }}"
-        echo "Workflow run conclusion: ${{ github.event.workflow_run.conclusion }}"
+        echo "Workflow run ID: $WORKFLOW_RUN_ID"
+        echo "Workflow run conclusion: $WORKFLOW_RUN_CONCLUSION"
 
         # Get all artifacts info for debugging
-        ARTIFACTS_RESPONSE=$(curl -s -H "Authorization: token ${{ inputs.GITHUB_TOKEN }}" \
+        ARTIFACTS_RESPONSE=$(curl -s -H "Authorization: token $GITHUB_TOKEN" \
           -H "Accept: application/vnd.github.v3+json" \
           "$ARTIFACTS_URL")
 
@@ -60,8 +63,8 @@ runs:
         echo "Using artifact ID: $ARTIFACT_ID"
 
         # Download the artifact
-        DOWNLOAD_URL="https://api.github.com/repos/${{ github.repository }}/actions/artifacts/$ARTIFACT_ID/zip"
-        curl -s -L -H "Authorization: token ${{ inputs.GITHUB_TOKEN }}" \
+        DOWNLOAD_URL="${ARTIFACTS_URL%/actions/runs/*}/actions/artifacts/$ARTIFACT_ID/zip"
+        curl -s -L -H "Authorization: token $GITHUB_TOKEN" \
           -H "Accept: application/vnd.github.v3+json" \
           "$DOWNLOAD_URL" -o artifact.zip
 
@@ -75,7 +78,7 @@ runs:
       id: restore-gerrit-env-vars
       shell: bash
       # yamllint disable rule:line-length
-      run: |
+      run: | # zizmor: ignore[github-env]
         set -euo pipefail
 
         GERRIT_BRANCH_FILE="gerrit-branch"
@@ -124,6 +127,23 @@ runs:
         GERRIT_REFSPEC_VALUE=$(cat "$GERRIT_REFSPEC_FILE" | tr -d '\n' | tr -d '\r')
         FDIO_NAMESPACE_VALUE=$(cat "$FDIO_NAMESPACE_FILE" | tr -d '\n' | tr -d '\r')
 
+        for value in \
+          "$GERRIT_BRANCH_VALUE" \
+          "$GERRIT_CHANGE_ID_VALUE" \
+          "$GERRIT_CHANGE_NUMBER_VALUE" \
+          "$GERRIT_CHANGE_URL_VALUE" \
+          "$GERRIT_EVENT_TYPE_VALUE" \
+          "$GERRIT_PATCHSET_NUMBER_VALUE" \
+          "$GERRIT_PATCHSET_REVISION_VALUE" \
+          "$GERRIT_PROJECT_VALUE" \
+          "$GERRIT_REFSPEC_VALUE" \
+          "$FDIO_NAMESPACE_VALUE"; do
+          if [[ "$value" == *$'\n'* || "$value" == *$'\r'* ]]; then
+            echo "Error: artifact values must be single-line values"
+            exit 1
+          fi
+        done
+
         echo "GERRIT_BRANCH=$GERRIT_BRANCH_VALUE" >> $GITHUB_ENV
         echo "GERRIT_CHANGE_ID=$GERRIT_CHANGE_ID_VALUE" >> $GITHUB_ENV
         echo "GERRIT_CHANGE_NUMBER=$GERRIT_CHANGE_NUMBER_VALUE" >> $GITHUB_ENV
@@ -138,19 +158,21 @@ runs:
 
     - name: Display Restored Gerrit Environment Variables
       shell: bash
+      env:
+        TUI_LINE: ${{ inputs.TUI_LINE }}
       # yamllint disable rule:line-length
       run: |
-        echo "${{ inputs.TUI_LINE }}"
+        echo "$TUI_LINE"
         echo "Successfully restored gerrit environment variables:"
-        echo "  env.GERRIT_BRANCH:             ${{ env.GERRIT_BRANCH }}"
-        echo "  env.GERRIT_CHANGE_ID:          ${{ env.GERRIT_CHANGE_ID }}"
-        echo "  env.GERRIT_CHANGE_NUMBER:      ${{ env.GERRIT_CHANGE_NUMBER }}"
-        echo "  env.GERRIT_CHANGE_URL:         ${{ env.GERRIT_CHANGE_URL }}"
-        echo "  env.GERRIT_EVENT_TYPE:         ${{ env.GERRIT_EVENT_TYPE }}"
-        echo "  env.GERRIT_PATCHSET_NUMBER:    ${{ env.GERRIT_PATCHSET_NUMBER }}"
-        echo "  env.GERRIT_PATCHSET_REVISION:  ${{ env.GERRIT_PATCHSET_REVISION }}"
-        echo "  env.GERRIT_PROJECT:            ${{ env.GERRIT_PROJECT }}"
-        echo "  env.GERRIT_REFSPEC:            ${{ env.GERRIT_REFSPEC }}"
-        echo "  env.FDIO_NAMESPACE:            ${{ env.FDIO_NAMESPACE }}"
-        echo "${{ inputs.TUI_LINE }}"
+        echo "  env.GERRIT_BRANCH:             $GERRIT_BRANCH"
+        echo "  env.GERRIT_CHANGE_ID:          $GERRIT_CHANGE_ID"
+        echo "  env.GERRIT_CHANGE_NUMBER:      $GERRIT_CHANGE_NUMBER"
+        echo "  env.GERRIT_CHANGE_URL:          $GERRIT_CHANGE_URL"
+        echo "  env.GERRIT_EVENT_TYPE:          $GERRIT_EVENT_TYPE"
+        echo "  env.GERRIT_PATCHSET_NUMBER:     $GERRIT_PATCHSET_NUMBER"
+        echo "  env.GERRIT_PATCHSET_REVISION:   $GERRIT_PATCHSET_REVISION"
+        echo "  env.GERRIT_PROJECT:             $GERRIT_PROJECT"
+        echo "  env.GERRIT_REFSPEC:             $GERRIT_REFSPEC"
+        echo "  env.FDIO_NAMESPACE:             $FDIO_NAMESPACE"
+        echo "$TUI_LINE"
       # yamllint enable rule:line-length

@@ -44,6 +44,8 @@ on:
         required: true
         type: string
 
+permissions: {}
+
 concurrency:
   # yamllint disable-line rule:line-length
   group: ${{ github.workflow }}-${{ github.event.inputs.GERRIT_BRANCH}}-${{ github.event.inputs.GERRIT_CHANGE_ID || github.run_id }}
@@ -51,11 +53,13 @@ concurrency:
 
 jobs:
   clear-vote:
+    environment: gerrit
+    name: Clear Gerrit votes
     runs-on: ubuntu-latest
     steps:
       - name: Clear votes
         # yamllint disable-line rule:line-length
-        uses: lfit/gerrit-review-action@537251ec667665b386f70b330b05446e3fc29087  # v0.9
+        uses: lfit/gerrit-review-action@31093af31cec3755c34d8563ee54e2b7eb3a4eac  # v1.3.1
         with:
           host: ${{ vars.GERRIT_SERVER }}
           username: ${{ vars.GERRIT_SSH_USER }}
@@ -70,7 +74,7 @@ jobs:
   lint:
     needs: clear-vote
     # yamllint disable-line rule:line-length
-    uses: lfit/releng-reusable-workflows/.github/workflows/compose-repo-linting.yaml@main
+    uses: lfit/releng-reusable-workflows/.github/workflows/compose-repo-linting.yaml@f94801a2dfe438a5f8be6c2429628d0706a65bcf # main
     with:
       GERRIT_BRANCH: ${{ inputs.GERRIT_BRANCH }}
       GERRIT_CHANGE_ID: ${{ inputs.GERRIT_CHANGE_ID }}
@@ -83,6 +87,8 @@ jobs:
       GERRIT_REFSPEC: ${{ inputs.GERRIT_REFSPEC }}
 
   vote:
+    environment: gerrit
+    name: Record Gerrit vote
     if: ${{ always() }}
     needs: [lint]
     runs-on: ubuntu-latest
@@ -92,7 +98,7 @@ jobs:
         uses: technote-space/workflow-conclusion-action@45ce8e0eb155657ab8ccf346ade734257fd196a5  # v3.0.3 archived Nov 16, 2023
       - name: Vote
         # yamllint disable-line rule:line-length
-        uses: lfit/gerrit-review-action@537251ec667665b386f70b330b05446e3fc29087  # v0.9
+        uses: lfit/gerrit-review-action@31093af31cec3755c34d8563ee54e2b7eb3a4eac  # v1.3.1
         with:
           host: ${{ vars.GERRIT_SERVER }}
           username: ${{ vars.GERRIT_SSH_USER }}

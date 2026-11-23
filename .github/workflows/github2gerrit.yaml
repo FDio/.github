@@ -19,11 +19,14 @@ on:
         default: false
         type: boolean
 
+  # zizmor: ignore[dangerous-triggers]
   pull_request_target:
     types: [opened, reopened, edited, synchronize]
     branches:
       - master
       - main
+
+permissions: {}
 
 concurrency:
   group: "${{ github.workflow }}-${{ github.run_id }}"
@@ -33,10 +36,11 @@ jobs:
   github2gerrit:
     name: 'GitHub2Gerrit'
     runs-on: ubuntu-latest
+    environment: gerrit
     permissions:
       contents: read
-      pull-requests: write
-      issues: write
+      pull-requests: write # Required to close migrated pull requests.
+      issues: write # Required to update migrated issue references.
     timeout-minutes: 12
     steps:
       # Harden the runner used by this workflow
@@ -51,6 +55,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           fetch-depth: 10
+          persist-credentials: false
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
 
       - name: 'Run GitHub2Gerrit Action'

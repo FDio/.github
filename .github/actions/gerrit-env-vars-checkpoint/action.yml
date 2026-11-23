@@ -22,6 +22,8 @@ runs:
     - name: Checkpoint Gerrit Environment Variables
       id: gerrit-env-vars-checkpoints
       shell: bash
+      env:
+        TUI_LINE: ${{ inputs.TUI_LINE }}
       # yamllint disable rule:line-length
       run: |
         set -euo pipefail
@@ -37,7 +39,7 @@ runs:
         echo "$GERRIT_REFSPEC" > fdio-gerrit-vars/gerrit-refspec
         echo "$FDIO_NAMESPACE" > fdio-gerrit-vars/fdio-namespace
 
-        echo "${{ inputs.TUI_LINE }}"
+        echo "$TUI_LINE"
         echo "Successfully checkpointed Gerrit environment variables:"
         echo "GERRIT_BRANCH: $(cat fdio-gerrit-vars/gerrit-branch)"
         echo "GERRIT_CHANGE_ID: $(cat fdio-gerrit-vars/gerrit-change-id)"
@@ -49,12 +51,12 @@ runs:
         echo "GERRIT_PROJECT: $(cat fdio-gerrit-vars/gerrit-project)"
         echo "GERRIT_REFSPEC: $(cat fdio-gerrit-vars/gerrit-refspec)"
         echo "FDIO_NAMESPACE: $(cat fdio-gerrit-vars/fdio-namespace)"
-        echo "${{ inputs.TUI_LINE }}"
+        echo "$TUI_LINE"
       # yamllint enable rule:line-length
 
     - name: Upload Workflow Outputs
       # yamllint disable-line rule:line-length
-      uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f  # v7.0.0
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
       with:
         name: ${{ inputs.ARTIFACT_NAME }}
         path: fdio-gerrit-vars/
