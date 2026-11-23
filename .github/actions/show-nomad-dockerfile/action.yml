@@ -21,16 +21,19 @@ runs:
     - name: Show Nomad Dockerfile
       shell: bash
       id: show-nomad-dockerfile
+      env:
+        TUI_LINE: ${{ inputs.TUI_LINE }}
+        TUI_FILE_LINE: ${{ inputs.TUI_FILE_LINE }}
       run: |
           set -euo pipefail
           DOCKERFILE_PATH="/scratch/docker-build/Dockerfile"
-          echo "${{ inputs.TUI_LINE }}"
+          echo "$TUI_LINE"
           if [ -f "$DOCKERFILE_PATH" ]; then
               echo "Executor Dockerfile: $DOCKERFILE_PATH"
-              echo "${{ inputs.TUI_FILE_LINE }}"
+              echo "$TUI_FILE_LINE"
               cat "$DOCKERFILE_PATH"
-              echo "${{ inputs.TUI_FILE_LINE }}"
+              echo "$TUI_FILE_LINE"
           else
               echo "No Dockerfile found in /scratch/docker-build."
           fi
-          echo "${{ inputs.TUI_LINE }}"
+          echo "$TUI_LINE"

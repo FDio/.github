@@ -21,7 +21,9 @@ env:
 
 jobs:
   deploy:
+    name: Deploy HFR Dispatcher
     runs-on:
+      # zizmor: ignore[self-hosted-runner]
       - self-hosted
       - nomad
       - fdio:arch=x86_64
@@ -32,10 +34,12 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v6
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Run Terraform
         # yamllint disable-line rule:line-length
-        uses: fdio/.github/.github/actions/terraform-apply@main
+        uses: fdio/.github/.github/actions/terraform-apply@5e5b0730fd7cd599696954262f93bc110d8876cc # main
         with:
           working-directory: terraform/nomad-hfr-dispatcher

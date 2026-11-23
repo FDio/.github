@@ -15,12 +15,18 @@ env:
 
 permissions:
   contents: read
-  packages: write
 
 jobs:
   build-job:
     # Build job running on Nomad.
     name: Build Docker Images
+    permissions:
+      contents: read
+      # Required to push built images to GHCR.
+      packages: write # Required to push built images to GHCR.
+    concurrency:
+      group: ${{ github.workflow }}-${{ github.job }}-${{ matrix.image }}-${{ matrix.target }}
+      cancel-in-progress: true
 
     runs-on:
       - ubuntu-latest
@@ -34,7 +40,9 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v6
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Cache Docker layers
         id: actions_cache
@@ -53,7 +61,7 @@ jobs:
       - name: Authenticate to registry
         id: login
         if: github.event_name != 'pull_request'
-        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ${{ env.REGISTRY }}
           username: ${{ github.actor }}
@@ -62,9 +70,11 @@ jobs:
       - name: Prepare Docker metadata inputs
         id: metadata_inputs
         shell: bash
+        env:
+          MATRIX_IMAGE: ${{ matrix.image }}
         # yamllint disable rule:line-length
         run: |
-          image_dir="docker/${{ matrix.image }}"
+          image_dir="docker/${MATRIX_IMAGE}"
           tags_file="${image_dir}/TAGS"
           labels_file="${image_dir}/LABELS"
 
@@ -120,7 +130,7 @@ jobs:
       - name: Docker meta
         id: metadata
         # yamllint disable-line rule:line-length
-        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
           # yamllint disable rule:line-length
           images: |
@@ -131,7 +141,7 @@ jobs:
 
       - name: Build and push
         id: bake
-        uses: docker/bake-action@5be5f02ff8819ecd3092ea6b2e6261c31774f2b4 # v6
+        uses: docker/bake-action@59cb1203cd42bcefd40a1b6d73b589e48c86040e # v7.5.0
         with:
           builder: ${{ steps.buildx.outputs.name }}
           files: |

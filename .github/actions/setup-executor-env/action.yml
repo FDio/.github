@@ -40,11 +40,8 @@ runs:
         echo "Nomad Client Name: ${NOMAD_CLIENT_NAME}"
 
         # Set GitHub Outputs
-        echo "OS_ID=$ID" >> "$GITHUB_ENV"
         echo "OS_ID=$ID" >> "$GITHUB_OUTPUT"
-        echo "OS_VERSION_ID=$VERSION_ID" >> "$GITHUB_ENV"
         echo "OS_VERSION_ID=$VERSION_ID" >> "$GITHUB_OUTPUT"
-        echo "OS_ARCH=$OS_ARCH" >> "$GITHUB_ENV"
         echo "OS_ARCH=$OS_ARCH" >> "$GITHUB_OUTPUT"
       # yamllint enable rule:line-length
 
@@ -67,6 +64,8 @@ runs:
     - name: "Show OS Packages"
       id: os_packages
       shell: bash
+      env:
+        OS_ID: ${{ steps.attributes.outputs.OS_ID }}
       run: |
         if [ "${OS_ID}" = "ubuntu" ] || [ "${OS_ID}" = "debian" ]; then
           dpkg-query -W -f='${binary:Package}\t${Version}\n' | column -t || true
@@ -79,6 +78,10 @@ runs:
     - name: "Setup ccache"
       id: ccache_packages
       shell: bash
+      env:
+        OS_ID: ${{ steps.attributes.outputs.OS_ID }}
+        OS_VERSION_ID: ${{ steps.attributes.outputs.OS_VERSION_ID }}
+        OS_ARCH: ${{ steps.attributes.outputs.OS_ARCH }}
       # yamllint disable rule:line-length
       run: |
         downloads_cache="/root/Downloads"
