@@ -1,0 +1,44 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "ea322cb7_4049cf47",
+        "filename": ".github/workflows/gha-dispatcher.yaml",
+        "patchSetId": 1
+      },
+      "lineNbr": 29,
+      "author": {
+        "id": 76
+      },
+      "writtenOn": "2026-11-25T13:22:09Z",
+      "side": 1,
+      "message": "no cancel. no grouping please",
+      "range": {
+        "startLine": 27,
+        "startChar": 0,
+        "endLine": 29,
+        "endChar": 30
+      },
+      "revId": "6af10458ac8488ffc36902ab4e91668d5397bb39",
+      "serverId": "6d2eb258-4fe2-443e-8a38-ca81da23d4c2"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "57b20bc5_1da04bb6",
+        "filename": "/PATCHSET_LEVEL",
+        "patchSetId": 1
+      },
+      "lineNbr": 0,
+      "author": {
+        "id": 76
+      },
+      "writtenOn": "2026-11-25T13:22:09Z",
+      "side": 1,
+      "message": "I do not like that all variables are .env",
+      "revId": "6af10458ac8488ffc36902ab4e91668d5397bb39",
+      "serverId": "6d2eb258-4fe2-443e-8a38-ca81da23d4c2"
+    }
+  ]
+}
