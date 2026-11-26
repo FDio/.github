@@ -41,6 +41,16 @@ inputs:
     required: false
     default: true
     type: string
+  upload_parallelism:
+    description: "Maximum number of archive files uploaded at once."
+    required: false
+    default: "1"
+    type: string
+  fail_on_upload_error:
+    description: "Fail the action if an S3 upload fails."
+    required: false
+    default: "true"
+    type: string
   jenkins_hostname:
     description: "Legacy jenkins hostname part of logs/docs-7day buckets S3_ARN"
     required: false
@@ -105,7 +115,15 @@ runs:
 
     - name: Upload archives directory content to S3
       shell: bash
+      env:
+        ARCHIVES_PATH: ${{ inputs.archives_path }}
+        COMPRESS_FILES: ${{ inputs.compress_files }}
+        # yamllint disable-line rule:line-length
+        S3_PREFIX: "s3://${{ inputs.s3_bucket }}${{ inputs.jenkins_hostname }}/${{ inputs.s3_path }}"
+        UPLOAD_PARALLELISM: ${{ inputs.upload_parallelism }}
+        FAIL_ON_UPLOAD_ERROR: ${{ inputs.fail_on_upload_error }}
       run: |
+        set -euo pipefail
         get_content_type() {
           local file_ext="${1##*.}"
           case "$file_ext" in
@@ -132,40 +150,70 @@ runs:
           esac
         }
 
-        export -f get_content_type
-
-        pushd "${{ inputs.archives_path }}"
-
-        # Traverse and upload
-        find . -type f | while read -r file; do
-          tmp_file="$(mktemp).gz"              # temp gzip file
-          if [[ "${{ inputs.compress_files }}" == "false" ]] || \
-             [[ "${file}" == *.gz ]] ; then
-            cp -a "${file}" "${tmp_file}"      # already compressed
-            rel_path="${file#./}"              # relative path
-            if [[ "${file}" == *.gz ]] ; then
-              content_encoding="gzip"
-            else
-              content_encoding=""
-            fi
+        upload_file() (
+          local file="$1" rel_path="${1#./}" tmp_file content_type
+          local -a encoding=()
+          tmp_file=$(mktemp) || return 1
+          trap 'rm -f -- "$tmp_file"' EXIT
+          if [[ "$file" == *.gz || "$COMPRESS_FILES" == "false" ]]; then
+            cp -a -- "$file" "$tmp_file" || return 1
           else
-            gzip -c "${file}" > "${tmp_file}"  # compress
-            rel_path="${file#./}.gz"           # relative path
-            content_encoding="gzip"
+            gzip -c -- "$file" > "$tmp_file" || return 1
+            rel_path+=.gz
+          fi
+          if [[ "$rel_path" == *.gz ]]; then
+            encoding=(--content-encoding gzip)
+          fi
+          content_type=$(get_content_type "${file%.gz}") || return 1
+          local destination="$S3_PREFIX/$rel_path"
+          echo "Uploading ${rel_path} -> ${destination}"
+          if aws s3 cp "$tmp_file" "$destination" \
+            --content-type "$content_type" "${encoding[@]}"; then
+            return 0
           fi
 
-          content_type=$(get_content_type "${file%.gz}")
+          if [[ "$FAIL_ON_UPLOAD_ERROR" == "true" ]]; then
+            printf '::error::S3 upload failed for %s\n' "$destination"
+            return 1
+          fi
+          printf '::warning::S3 upload failed for %s\n' "$destination"
+        )
 
-          S3_ARN="s3://${{ inputs.s3_bucket }}${{ inputs.jenkins_hostname }}"
-          S3_ARN="${S3_ARN}/${{ inputs.s3_path }}/${rel_path}"
+        if ! [[ "$UPLOAD_PARALLELISM" =~ ^[1-9][0-9]*$ ]]; then
+          echo "::error::upload_parallelism must be a positive integer"
+          exit 1
+        fi
 
-          echo "Uploading ${rel_path} -> ${S3_ARN}"
-          aws s3 cp "${tmp_file}" "${S3_ARN}" \
-            --content-type "${content_type}" \
-            ${content_encoding:+--content-encoding "${content_encoding}"}
+        if ! [[ "$FAIL_ON_UPLOAD_ERROR" =~ ^(true|false)$ ]]; then
+          echo "::error::fail_on_upload_error must be true or false"
+          exit 1
+        fi
 
-          rm -f "${tmp_file}"
-        done
+        cd "$ARCHIVES_PATH"
+        files=$(mktemp)
+        trap 'rm -f -- "$files"' EXIT
+        find . -type f ! -samefile "$files" -print0 > "$files"
+
+        if [[ "$UPLOAD_PARALLELISM" != 1 && "$COMPRESS_FILES" != false ]]; then
+          # Plain and pre-compressed versions can map to the same S3 key.
+          # Keep their original traversal order in that case.
+          while IFS= read -r -d '' file; do
+            if [[ "$file" != *.gz && -f "$file.gz" && ! -L "$file.gz" ]]; then
+              UPLOAD_PARALLELISM=1
+              break
+            fi
+          done < "$files"
+        fi
+
+        if [[ "$UPLOAD_PARALLELISM" == 1 ]]; then
+          while IFS= read -r -d '' file; do
+            upload_file "$file"
+          done < "$files"
+        else
+          export -f get_content_type upload_file
+          xargs -0 -r -n 1 -P "$UPLOAD_PARALLELISM" \
+            bash -c 'upload_file "$1"' _ < "$files"
+        fi
 
     - name: Publish Link
       shell: bash
