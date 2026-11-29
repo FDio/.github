@@ -41,6 +41,11 @@ inputs:
     required: false
     default: true
     type: string
+  batch_upload:
+    description: "Upload files recursively in batches grouped by content type and encoding"
+    required: false
+    default: "false"
+    type: string
   jenkins_hostname:
     description: "Legacy jenkins hostname part of logs/docs-7day buckets S3_ARN"
     required: false
@@ -105,6 +110,13 @@ runs:
 
     - name: Upload archives directory content to S3
       shell: bash
+      env:
+        ARCHIVES_PATH: ${{ inputs.archives_path }}
+        BATCH_UPLOAD: ${{ inputs.batch_upload }}
+        COMPRESS_FILES: ${{ inputs.compress_files }}
+        S3_BUCKET: ${{ inputs.s3_bucket }}
+        S3_PATH: ${{ inputs.s3_path }}
+        JENKINS_HOSTNAME: ${{ inputs.jenkins_hostname }}
       run: |
         get_content_type() {
           local file_ext="${1##*.}"
@@ -132,43 +144,67 @@ runs:
           esac
         }
 
-        export -f get_content_type
-
-        pushd "${{ inputs.archives_path }}"
-
-        # Traverse and upload
-        find . -type f | while read -r file; do
-          tmp_file="$(mktemp).gz"              # temp gzip file
-          if [[ "${{ inputs.compress_files }}" == "false" ]] || \
-             [[ "${file}" == *.gz ]] ; then
-            cp -a "${file}" "${tmp_file}"      # already compressed
-            rel_path="${file#./}"              # relative path
-            if [[ "${file}" == *.gz ]] ; then
-              content_encoding="gzip"
-            else
-              content_encoding=""
-            fi
-          else
-            gzip -c "${file}" > "${tmp_file}"  # compress
-            rel_path="${file#./}.gz"           # relative path
-            content_encoding="gzip"
+        upload() {
+          local source="$1" destination="$2" content_type="$3" encoding="$4"
+          shift 4
+          local args=(--content-type "$content_type")
+          if [[ "$encoding" == gzip ]]; then
+            args+=(--content-encoding gzip)
           fi
+          aws s3 cp "$source" "$destination" "${args[@]}" "$@"
+        }
 
+        cd -- "$ARCHIVES_PATH"
+        s3_prefix="s3://${S3_BUCKET}${JENKINS_HOSTNAME}/${S3_PATH}"
+        staging_dir=$(mktemp -d)
+        trap 'rm -rf -- "$staging_dir"' EXIT
+
+        find . -type d -samefile "$staging_dir" -prune -o -type f -print0 |
+        while IFS= read -r -d '' file; do
+          rel_path="${file#./}"
+          encoding=identity
+          compress=false
+          if [[ "$file" == *.gz ]]; then
+            encoding=gzip
+          elif [[ "$COMPRESS_FILES" != false ]]; then
+            encoding=gzip
+            compress=true
+            rel_path+=.gz
+          fi
           content_type=$(get_content_type "${file%.gz}")
 
-          S3_ARN="s3://${{ inputs.s3_bucket }}${{ inputs.jenkins_hostname }}"
-          S3_ARN="${S3_ARN}/${{ inputs.s3_path }}/${rel_path}"
+          upload_file="$staging_dir/file"
+          # S3 allows a key and child keys beneath it, unlike a local filesystem.
+          # Upload a file separately if its generated .gz name is also a directory.
+          if [[ "$BATCH_UPLOAD" == true && ! -d "./$rel_path" ]]; then
+            upload_file="$staging_dir/batches/$encoding/$content_type/$rel_path"
+            mkdir -p -- "${upload_file%/*}"
+          fi
 
-          echo "Uploading ${rel_path} -> ${S3_ARN}"
-          aws s3 cp "${tmp_file}" "${S3_ARN}" \
-            --content-type "${content_type}" \
-            ${content_encoding:+--content-encoding "${content_encoding}"}
+          if [[ "$compress" == true ]]; then
+            gzip -c -- "$file" > "$upload_file"
+          else
+            cat -- "$file" > "$upload_file"
+          fi
 
-          rm -f "${tmp_file}"
+          if [[ "$upload_file" == "$staging_dir/file" ]]; then
+            echo "Uploading $rel_path -> $s3_prefix/$rel_path"
+            upload "$upload_file" "$s3_prefix/$rel_path" "$content_type" "$encoding"
+          fi
+        done
+
+        shopt -s nullglob
+        for batch_dir in "$staging_dir"/batches/*/*/*; do
+          batch="${batch_dir#"$staging_dir/batches/"}"
+          upload "$batch_dir/" "$s3_prefix/" "${batch#*/}" "${batch%%/*}" \
+            --recursive --no-follow-symlinks --no-progress
         done
 
     - name: Publish Link
       shell: bash
+      env:
+        S3_URL: ${{ inputs.s3_url }}
+        S3_PATH: ${{ inputs.s3_path }}
       run: |
         echo "S3 URL:"
-        echo "::notice:: ${{ inputs.s3_url }}/${{ inputs.s3_path }}"
+        echo "::notice:: $S3_URL/$S3_PATH"
