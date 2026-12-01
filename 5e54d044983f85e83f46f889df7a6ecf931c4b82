@@ -1,0 +1,21 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "75941230_ab897a89",
+        "filename": ".github/actions/aws-s3-publish-logs/action.yml",
+        "patchSetId": 3
+      },
+      "lineNbr": 126,
+      "author": {
+        "id": 76
+      },
+      "writtenOn": "2026-12-01T20:26:05Z",
+      "side": 1,
+      "message": "still -e? \nyou wrote you removed. this makes your warnings ineffective as -e will just kill the script",
+      "revId": "5e54d044983f85e83f46f889df7a6ecf931c4b82",
+      "serverId": "6d2eb258-4fe2-443e-8a38-ca81da23d4c2"
+    }
+  ]
+}
