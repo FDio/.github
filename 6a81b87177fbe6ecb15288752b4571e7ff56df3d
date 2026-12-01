@@ -18,6 +18,24 @@
       "serverId": "6d2eb258-4fe2-443e-8a38-ca81da23d4c2"
     },
     {
+      "unresolved": false,
+      "key": {
+        "uuid": "9b45bc41_b2704c26",
+        "filename": ".github/actions/aws-s3-publish-logs/action.yml",
+        "patchSetId": 1
+      },
+      "lineNbr": 120,
+      "author": {
+        "id": 333
+      },
+      "writtenOn": "2026-12-01T10:16:26Z",
+      "side": 1,
+      "message": "Addressed in PS3. The upload step keeps strict shell settings for setup and file preparation. Log callers can set fail_on_upload_error to false so a failed S3 upload emits a warning and the remaining uploads continue.",
+      "parentUuid": "592f904c_7f1e2aa4",
+      "revId": "6a81b87177fbe6ecb15288752b4571e7ff56df3d",
+      "serverId": "6d2eb258-4fe2-443e-8a38-ca81da23d4c2"
+    },
+    {
       "unresolved": true,
       "key": {
         "uuid": "66544ef4_93895a04",
@@ -31,6 +49,24 @@
       "writtenOn": "2026-12-01T07:31:44Z",
       "side": 1,
       "message": "same here. should we make it rather best effort upload?",
+      "revId": "6a81b87177fbe6ecb15288752b4571e7ff56df3d",
+      "serverId": "6d2eb258-4fe2-443e-8a38-ca81da23d4c2"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "fce0e06d_44795401",
+        "filename": ".github/actions/aws-s3-publish-logs/action.yml",
+        "patchSetId": 1
+      },
+      "lineNbr": 148,
+      "author": {
+        "id": 333
+      },
+      "writtenOn": "2026-12-01T10:16:26Z",
+      "side": 1,
+      "message": "Removed the per-file set -e and made S3 upload failures explicit. Best-effort behavior was verified in serial and parallel runs with the real AWS CLI against a local S3 endpoint that returned HTTP 403.",
+      "parentUuid": "66544ef4_93895a04",
       "revId": "6a81b87177fbe6ecb15288752b4571e7ff56df3d",
       "serverId": "6d2eb258-4fe2-443e-8a38-ca81da23d4c2"
     },
