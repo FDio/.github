@@ -1,6 +1,40 @@
 {
   "comments": [
     {
+      "unresolved": true,
+      "key": {
+        "uuid": "592f904c_7f1e2aa4",
+        "filename": ".github/actions/aws-s3-publish-logs/action.yml",
+        "patchSetId": 1
+      },
+      "lineNbr": 120,
+      "author": {
+        "id": 76
+      },
+      "writtenOn": "2026-12-01T07:31:44Z",
+      "side": 1,
+      "message": "can you remove \"-e\" flag. That would make the workflow pass even if s3 upload is not successful?",
+      "revId": "6a81b87177fbe6ecb15288752b4571e7ff56df3d",
+      "serverId": "6d2eb258-4fe2-443e-8a38-ca81da23d4c2"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "66544ef4_93895a04",
+        "filename": ".github/actions/aws-s3-publish-logs/action.yml",
+        "patchSetId": 1
+      },
+      "lineNbr": 148,
+      "author": {
+        "id": 76
+      },
+      "writtenOn": "2026-12-01T07:31:44Z",
+      "side": 1,
+      "message": "same here. should we make it rather best effort upload?",
+      "revId": "6a81b87177fbe6ecb15288752b4571e7ff56df3d",
+      "serverId": "6d2eb258-4fe2-443e-8a38-ca81da23d4c2"
+    },
+    {
       "unresolved": false,
       "key": {
         "uuid": "be47f15a_26dd2a09",
