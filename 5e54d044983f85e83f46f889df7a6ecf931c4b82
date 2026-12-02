@@ -16,6 +16,24 @@
       "message": "still -e? \nyou wrote you removed. this makes your warnings ineffective as -e will just kill the script",
       "revId": "5e54d044983f85e83f46f889df7a6ecf931c4b82",
       "serverId": "6d2eb258-4fe2-443e-8a38-ca81da23d4c2"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "2d207ff0_2904295c",
+        "filename": ".github/actions/aws-s3-publish-logs/action.yml",
+        "patchSetId": 3
+      },
+      "lineNbr": 126,
+      "author": {
+        "id": 333
+      },
+      "writtenOn": "2026-12-02T07:20:00Z",
+      "side": 1,
+      "message": "I removed the per-file set -e. The outer step keeps errexit for setup and preparation failures. The aws s3 cp command is the condition of an if statement, so Bash checks its exit status without triggering errexit. I reran the PS3 script with the real AWS CLI and an injected HTTP 403. With fail_on_upload_error set to false, it emitted the warning, attempted all four uploads, and exited 0 in both serial and parallel modes. Strict mode returned a nonzero status.\n\nhttps://www.gnu.org/software/bash/manual/html_node/The-Set-Builtin.html",
+      "parentUuid": "75941230_ab897a89",
+      "revId": "5e54d044983f85e83f46f889df7a6ecf931c4b82",
+      "serverId": "6d2eb258-4fe2-443e-8a38-ca81da23d4c2"
     }
   ]
 }
