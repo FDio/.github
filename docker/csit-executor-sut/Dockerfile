@@ -168,6 +168,7 @@ RUN useradd -rm -d /home/testuser -s /bin/bash -g 1000 -G sudo testuser \
 
 RUN echo 'root:Csit1234' | chpasswd \
  && sed -i 's/#PermitRootLogin prohibit-password/PermitRootLogin yes/' /etc/ssh/sshd_config \
- && echo "export VISIBLE=now" >> /etc/profile
+ && echo "export VISIBLE=now" >> /etc/profile \
+ && echo "testuser ALL=(ALL:ALL) NOPASSWD:ALL" > "/etc/sudoers.d/nopasswd-testuser"
 
 RUN service ssh start
