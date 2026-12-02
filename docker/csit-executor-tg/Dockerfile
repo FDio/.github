@@ -128,6 +128,7 @@ RUN groupadd -g 1000 testuser \
 
 RUN echo 'root:Csit1234' | chpasswd \
  && sed -i 's/#PermitRootLogin prohibit-password/PermitRootLogin yes/' /etc/ssh/sshd_config \
- && echo "export VISIBLE=now" >> /etc/profile
+ && echo "export VISIBLE=now" >> /etc/profile \
+ && echo "testuser ALL=(ALL:ALL) NOPASSWD:ALL" > "/etc/sudoers.d/nopasswd-testuser"
 
 RUN service ssh start
