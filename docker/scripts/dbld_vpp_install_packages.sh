@@ -60,12 +60,6 @@ for branch in ${VPP_BRANCHES[$OS_NAME]} ; do
         git clean -qfdx
     fi
 
-    # TODO: remove this after all supported VPP branches have removed
-    # python3-virtualenv & virtualenv from install-deps which are no longer
-    # used in vpp repo.  These packages can mess up csit virtualenv
-    # installation which uses pip3
-    sudo apt remove -y --purge --autoremove python3-virtualenv virtualenv || true
-
     # Install/cache python packages
     make_vpp_test "test-dep" "$branch"
     if [ "$OS_ID" = "ubuntu" ] ; then
