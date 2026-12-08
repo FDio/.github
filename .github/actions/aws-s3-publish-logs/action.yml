@@ -60,6 +60,12 @@ inputs:
 runs:
   using: "composite"
   steps:
+    - name: Publish Link
+      shell: bash
+      run: |
+        echo "S3 URL:"
+        echo "::notice:: ${{ inputs.s3_url }}/${{ inputs.s3_path }}"
+
     - name: Check if AWS CLI is pre-installed
       id: aws-binary-check
       shell: bash
@@ -214,9 +220,3 @@ runs:
           xargs -0 -r -n 1 -P "$UPLOAD_PARALLELISM" \
             bash -c 'upload_file "$1"' _ < "$files"
         fi
-
-    - name: Publish Link
-      shell: bash
-      run: |
-        echo "S3 URL:"
-        echo "::notice:: ${{ inputs.s3_url }}/${{ inputs.s3_path }}"
