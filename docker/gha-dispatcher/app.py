@@ -18,6 +18,19 @@ logging.basicConfig(
 )
 
 
+# GitHub Actions statuses and conclusions.
+GHA_STATUSES = (
+    "queued",      # The run is waiting for a runner to become available.
+    "in_progress", # The run is currently executing.
+    "completed",   # The run has finished executing all jobs and steps.
+    "waiting",     # The run is paused, often for environment protection
+                   # rules like manual approvals.
+    "requested",   # Internal state indicating the run has been initiated.
+    "pending"      # The run is in a preliminary state before it can be
+                   # queued.
+)
+
+
 @dataclass
 class Config:
     """Configuration loaded from environment variables with defaults."""
@@ -113,12 +126,6 @@ class NodeClass(str, Enum):
 
     def __str__(self) -> str:
         return str.__str__(self)
-
-
-headers = {
-    "Authorization": f"token {Config().gh_pat}",
-    "Accept": "application/vnd.github+json",
-}
 
 
 def parse_labels(labels: List[str]) -> Dict[str, str]:
@@ -279,9 +286,17 @@ def trigger_runner_job(run: Dict) -> None:
     Args:
         run (Dict): Github Action workflow run.
     """
+    headers = {
+        "Authorization": f"token {Config().gh_pat}",
+        "Accept": "application/vnd.github+json",
+    }
+    params = {
+        "per_page": 100
+    }
+
     run_id = run["id"]
     jobs_url = f"{Config().gh_api_url}/{Config().gh_repo}/actions/runs/{run_id}/jobs"
-    jobs_response = requests.get(url=jobs_url, headers=headers)
+    jobs_response = requests.get(url=jobs_url, headers=headers, params=params)
     jobs_response.raise_for_status()
     jobs = jobs_response.json().get("jobs", [])
 
@@ -348,7 +363,7 @@ def trigger_garbage_collector() -> None:
                     dmatch = match(
                         r"^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}Z):", errs).group(1)
                     log = datetime.strptime(dmatch, fmt).replace(tzinfo=timezone.utc)
-                    if (now - log).total_seconds() > 3600.0:
+                    if (now - log).total_seconds() > 1800.0:
                         logging.info(f"Purging {alloc['JobID']}")
                         nomad_purge_job(alloc["JobID"])
         except CalledProcessError as e:
@@ -365,11 +380,13 @@ def on_success(response: requests.Response) -> None:
         response (requests.Responses): The response object from the request.
     """
     logging.info(f"Status code {response.status_code} for {response.url}")
-    runs = response.json().get("workflow_runs", [])
+    runs = [
+        r for r in response.json().get("workflow_runs", []) if r["status"] in GHA_STATUSES
+    ]
+
     if runs:
         for run in runs:
             trigger_runner_job(run)
-    trigger_garbage_collector()
 
 
 def on_failure(response: requests.Response) -> None:
@@ -394,7 +411,13 @@ def check_api_status(interval: int = 30) -> None:
     while True:
         try:
             url = f"{Config().gh_api_url}/{Config().gh_repo}/actions/runs"
-            params = {"status": "queued"}
+            headers = {
+                "Authorization": f"token {Config().gh_pat}",
+                "Accept": "application/vnd.github+json",
+            }
+            params = {
+                "per_page": 100
+            }
             response = requests.get(
                 url=url, headers=headers, params=params, timeout=10
             )
@@ -405,6 +428,7 @@ def check_api_status(interval: int = 30) -> None:
         except requests.exceptions.RequestException as e:
             on_failure(f"An error occurred during the request: {e}")
         finally:
+            trigger_garbage_collector()
             sleep(interval)
 
 
