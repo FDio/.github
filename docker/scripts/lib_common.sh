@@ -273,6 +273,7 @@ docker_build_setup_ciman() {
                 sudo_cmd="sudo"
             fi
             ${sudo_cmd} rm -rf "$DOCKER_BUILD_DIR"
+            mkdir -p "$DOCKER_BUILD_LOG_DIR"
         fi
         echo_log "Syncing $DOT_GITHUB_ROOT into $DOCKER_DOT_GITHUB_ROOT..."
         mkdir -p "$DOCKER_BUILD_DIR"
