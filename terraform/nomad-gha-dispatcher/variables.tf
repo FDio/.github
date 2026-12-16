@@ -2,6 +2,7 @@
 variable "dispatchers" {
   type = list(object({
     id         = number
+    image      = string
     namespace  = string
     repository = string
     version    = string
