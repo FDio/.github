@@ -1,19 +1,53 @@
+variable "datacenter" {
+  # Set the `NOMAD_VAR_datacenter` environment variable to override the
+  # default for the task.
+  type    = string
+  default = "yul1"
+}
+
+variable "constraint_arch" {
+  # Set the `NOMAD_VAR_constraint_arch` environment variable to override the
+  # default for the task.
+  type    = string
+  default = "amd64"
+}
+
+variable "constraint_class" {
+  # Set the `NOMAD_VAR_constraint_class` environment variable to override the
+  # default for the task.
+  type    = string
+  default = "builder"
+}
+
+variable "cpu" {
+  # Set the `NOMAD_VAR_cpu` environment variable to override the
+  # default for the task.
+  type    = number
+  default = 12000
+}
+
+variable "memory" {
+  # Set the `NOMAD_VAR_memory` environment variable to override the
+  # default for the task.
+  type    = number
+  default = 8000
+}
+
 job "${job_name}" {
-  datacenters = ["${datacenters}"]
-  type        = "${type}"
-  node_pool   = "${node_pool}"
-  region      = "${region}"
+  datacenters = [var.datacenter]
+  type        = "service"
+  region      = "global"
   namespace   = "${namespace}"
 
   group "${job_name}" {
     count = 1
     constraint {
       attribute = "$${attr.cpu.arch}"
-      value     = "amd64"
+      value     = var.constraint_arch
     }
     constraint {
       attribute = "$${node.class}"
-      value     = "builder"
+      value     = var.constraint_class
     }
     ephemeral_disk {
       migrate = false
@@ -49,8 +83,8 @@ EOT
 EOT
       }
       resources {
-        cpu    = ${cpu}
-        memory = ${memory}
+        cpu    = var.cpu
+        memory = var.memory
       }
     }
   }

@@ -1,24 +1,11 @@
-locals {
-  datacenters = join(",", var.datacenters)
-  flat_dispatchers = {
-    for dispatcher in var.dispatchers : dispatcher.id => dispatcher
-  }
-}
-
 resource "nomad_job" "gha-dispatcher" {
-  for_each = local.flat_dispatchers
+  for_each = { for dispatcher in var.dispatchers : dispatcher.id => dispatcher }
   jobspec = templatefile(
-    "${path.cwd}/nomad-${var.job_name}.hcl.tftpl",
+    "${path.cwd}/nomad-gha-dispatcher.hcl.tftpl",
     {
-      cpu         = var.cpu,
-      datacenters = local.datacenters,
-      image       = "${var.image}-${each.value.namespace}:${each.value.version}",
-      job_name    = "${var.job_name}-${each.value.namespace}-${each.value.repository}",
-      memory      = var.memory,
-      namespace   = each.value.namespace,
-      node_pool   = var.node_pool,
-      region      = var.region,
-      type        = var.type
+      image     = "${each.value.image}-${each.value.namespace}:${each.value.version}",
+      job_name  = "gha-dispatcher-${each.value.namespace}-${each.value.repository}",
+      namespace = each.value.namespace
   })
   detach = false
 }
