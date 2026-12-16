@@ -21,7 +21,7 @@ fi
 alias lib_common_imported="true"
 
 export DOT_GITHUB_DOCKER_SCRIPTS=${DOT_GITHUB_DOCKER_SCRIPTS:-"$(dirname $BASH_SOURCE)"}
-export DOT_GITHUB_ROOT="$(dirname $(dirname $DOT_GITHUB_DOCKER_SCRIPTS))"
+export DOT_GITHUB_ROOT=${DOT_GITHUB_ROOT:-"$(dirname $(dirname $DOT_GITHUB_DOCKER_SCRIPTS))"}
 
 must_be_run_as_root_or_docker_group() {
     set_opts="$-"
