@@ -115,13 +115,22 @@ docker_build_setup_vpp() {
                 cp -a "$DOCKER_DOWNLOADS_DIR"/* "$DOCKER_VPP_DL_CACHE_DIR" || true
             fi
         fi
-        if [ "$OS_ARCH" = "x86_64" ] && [ -f "$DOCKER_BUILD_COVERITY_TARBALL" ] ; then
-            rm -rf "$DOCKER_BLACK_DUCK_DIR"
-            mkdir -p "$DOCKER_BLACK_DUCK_DIR"
-            pushd "$DOCKER_BLACK_DUCK_DIR"
-            tar xvf "$DOCKER_BUILD_COVERITY_TARBALL"
-            export DOCKER_BLACK_DUCK_BIN="$DOCKER_BLACK_DUCK_DIR/$(ls -d cov-analysis-linux*)/bin"
-            popd
+        if [ "$OS_ARCH" = "x86_64" ] ; then
+            local bd_tmp_dir="/tmp/${DOCKER_BLACK_DUCK_DIR##*/}"
+            if [ -d "$bd_tmp_dir" ] ; then
+                mv "$bd_tmp_dir" "$DOCKER_BUILD_DIR"
+            elif [ -f "$DOCKER_BUILD_COVERITY_TARBALL" ] ; then
+                rm -rf "$DOCKER_BLACK_DUCK_DIR"
+                mkdir -p "$DOCKER_BLACK_DUCK_DIR"
+                pushd "$DOCKER_BLACK_DUCK_DIR"
+                tar xvf "$DOCKER_BUILD_COVERITY_TARBALL"
+                popd
+            fi
+            if [ -d "$DOCKER_BLACK_DUCK_DIR" ] ; then
+                pushd "$DOCKER_BLACK_DUCK_DIR"
+                export DOCKER_BLACK_DUCK_BIN="$DOCKER_BLACK_DUCK_DIR/$(ls -d cov-analysis-linux*)/bin"
+                popd
+            fi
         fi
         clean_git_repo $DOCKER_VPP_DIR
     fi
