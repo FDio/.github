@@ -20,14 +20,7 @@ logging.basicConfig(
 
 # GitHub Actions statuses and conclusions.
 GHA_STATUSES = (
-    "queued",      # The run is waiting for a runner to become available.
-    "in_progress", # The run is currently executing.
-    "completed",   # The run has finished executing all jobs and steps.
-    "waiting",     # The run is paused, often for environment protection
-                   # rules like manual approvals.
-    "requested",   # Internal state indicating the run has been initiated.
-    "pending"      # The run is in a preliminary state before it can be
-                   # queued.
+    "queued"      # The run is waiting for a runner to become available.
 )
 
 
@@ -377,7 +370,8 @@ def on_success(response: requests.Response) -> None:
     """
     logging.info(f"Status code {response.status_code} for {response.url}")
     runs = [
-        r for r in response.json().get("workflow_runs", []) if r["status"] in GHA_STATUSES
+        r for r in response.json().get("workflow_runs", [])
+        if r["status"] in GHA_STATUSES
     ]
 
     if runs:

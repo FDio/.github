@@ -13,21 +13,21 @@ variable "dispatchers" {
       image      = "ghcr.io/fdio/gha-dispatcher"
       namespace  = "prod"
       repository = "fdio-github"
-      version    = "2.7.0"
+      version    = "2.7.1"
     },
     {
       id         = 2
       image      = "ghcr.io/fdio/gha-dispatcher"
       namespace  = "sandbox"
       repository = "fdio-github"
-      version    = "2.7.0"
+      version    = "2.7.1"
     },
     {
       id         = 3
       image      = "ghcr.io/fdio/gha-dispatcher"
       namespace  = "prod"
       repository = "fdio-csit"
-      version    = "2.7.0"
+      version    = "2.7.1"
     },
     {
       id         = 4
@@ -41,14 +41,14 @@ variable "dispatchers" {
       image      = "ghcr.io/fdio/gha-dispatcher"
       namespace  = "sandbox"
       repository = "fdio-csit"
-      version    = "2.7.0"
+      version    = "2.7.1"
     },
     {
       id         = 6
       image      = "ghcr.io/fdio/gha-dispatcher"
       namespace  = "sandbox"
       repository = "fdio-vpp"
-      version    = "2.7.0"
+      version    = "2.7.1"
     }
   ]
 }
