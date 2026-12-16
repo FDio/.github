@@ -292,10 +292,7 @@ def trigger_runner_job(run: Dict) -> None:
         "Authorization": f"token {Config().gh_pat}",
         "Accept": "application/vnd.github+json",
     }
-    params = {
-        "per_page": 100
-    }
-    response = requests.get(url=url, headers=headers, params=params, timeout=10)
+    response = requests.get(url=url, headers=headers)
     response.raise_for_status()
     jobs = response.json().get("jobs", [])
 
@@ -414,11 +411,8 @@ def check_api_status(interval: int = 30) -> None:
                 "Authorization": f"token {Config().gh_pat}",
                 "Accept": "application/vnd.github+json",
             }
-            params = {
-                "per_page": 100
-            }
             response = requests.get(
-                url=url, headers=headers, params=params, timeout=10
+                url=url, headers=headers, timeout=15
             )
             if response.ok:
                 on_success(response)
