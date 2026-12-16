@@ -1,4 +1,4 @@
-ARG BASE_IMAGE=ghcr.io/astral-sh/uv:python3.13-trixie-slim
+ARG BASE_IMAGE=ghcr.io/astral-sh/uv:python3.15-trixie-slim
 
 FROM ${BASE_IMAGE}
 
