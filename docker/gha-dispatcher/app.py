@@ -18,22 +18,37 @@ logging.basicConfig(
 )
 
 
-# GitHub Actions statuses and conclusions.
-GHA_STATUSES = (
-    "queued"      # The run is waiting for a runner to become available.
-)
-
-
 @dataclass
 class Config:
     """Configuration loaded from environment variables with defaults."""
+    # DockerHub Executor Image Repository.
     dh_repo: str = "fdiotools"
+
+    # GitHub REST API URL.
     gh_api_url: str = "https://api.github.com/repos"
-    gh_account: str = os.getenv("GITHUB_ACCOUNT", "repos")
+
+    # GitHub Personal Access Token.
     gh_pat: str = os.getenv("GITHUB_PAT", "")
+
+    # GitHub Repository.
     gh_repo: str = os.getenv("GITHUB_REPO", "pmikus/gha-nomad-docker")
+
+    # GitHub Action Self-hosted Namespace Label.
     gh_namespace: str = os.getenv("GITHUB_LABEL_NAMESPACE", "fdio")
+
+    # GitHub REST API Polling Interval.
+    gh_polling_interval: int = os.getenv("GITHUB_POLLING_INTERVAL", 30)
+
+    # GitHub Action Dispatch Statuses.
+    gh_dispatch_statuses: list = ("queued")
+
+    # GitHub Actions Report Statuses.
+    gh_report_statuses: list = ("queued", "in_progress")
+
+    # Nomad Cluster Address.
     nomad_addr: str = os.getenv("NOMAD_ADDR", "http://10.30.51.24:4646")
+
+    # Nomad Job Namespace.
     nomad_namespace: str = os.getenv("NOMAD_NAMESPACE", "prod")
 
     def validate(self) -> None:
@@ -124,9 +139,6 @@ class NodeClass(str, Enum):
 def parse_labels(labels: List[str]) -> Dict[str, str]:
     """
     Parse GitHub runner labels into dictionary.
-
-    Args:
-        labels (list): The response object from the successful request.
     """
     parsed = {}
     for label in labels:
@@ -136,6 +148,67 @@ def parse_labels(labels: List[str]) -> Dict[str, str]:
                 key, value = kv.split("=", 1)
                 parsed[key] = value
     return parsed
+
+
+def nomad_running_allocations_by_job() -> Dict[str, List[dict]]:
+    """
+    Index running batch allocations by their Nomad job name, so queued or
+    running GHA jobs can be paired 1:1 with the Nomad allocation that serves
+    them. The pairing key is the Nomad job name, which the dispatcher sets to
+    "gha-<GitHub Actions job id>" via NOMAD_VAR_name.
+    """
+    index: Dict[str, List[dict]] = {}
+    for alloc in nomad_allocations() or []:
+        index.setdefault(alloc["JobName"], []).append(alloc)
+    return index
+
+
+def report_active_jobs() -> None:
+    """
+    Log a verbose report of all queued and in-progress GHA jobs, printing the
+    html_url of each job and the running Nomad allocation paired with it (if
+    any). Nomad jobs are paired by name: "gha-<GitHub Actions job id>".
+    """
+    try:
+        allocs = nomad_running_allocations_by_job()
+        url = f"{Config().gh_api_url}/{Config().gh_repo}/actions/runs"
+        headers = {
+            "Authorization": f"token {Config().gh_pat}",
+            "Accept": "application/vnd.github+json",
+        }
+        params = {
+            "per_page": 100
+        }
+        total = 0
+        response = requests.get(
+            url=url, params=params, headers=headers, timeout=15
+        )
+        response.raise_for_status()
+        for run in response.json().get("workflow_runs", []):
+            jobs_response = requests.get(
+                url=f"{url}/{run['id']}/jobs", headers=headers, timeout=15
+            )
+            jobs_response.raise_for_status()
+            for job in jobs_response.json().get("jobs", []):
+                if job["status"] not in Config().gh_report_statuses:
+                    continue
+                total += 1
+                nomad_name = f"gha-{job['id']}"
+                paired = allocs.get(nomad_name, [])
+                if paired:
+                    detail = "; ".join(
+                        f"alloc={a['ID']} node={a.get('NodeName', '?')} "
+                        f"state={a['DesiredStatus']}/{a['ClientStatus']}"
+                        for a in paired
+                    )
+                else:
+                    detail = "no nomad allocation"
+                logging.info(
+                    f"[{job["status"]:>11}] {job['name']:<40} run={run['id']} "
+                    f"nomad={nomad_name} | {detail} | {job['html_url']}"
+                )
+    except requests.exceptions.RequestException as e:
+        logging.warning(f"Failed to report active jobs: {e}")
 
 
 def nomad_allocations() -> dict:
@@ -156,8 +229,10 @@ def nomad_allocations() -> dict:
                 alloc for alloc in response.json() if alloc["JobType"] == \
                 "batch" and alloc["ClientStatus"] == "running"
             ]
+        return []
     except requests.exceptions.RequestException as e:
-        on_failure(f"An error occurred during the request: {e}")
+        logging.warning(f"Failed to list Nomad allocations: {e}")
+        return []
 
 
 def nomad_jobs() -> dict:
@@ -181,9 +256,6 @@ def nomad_jobs() -> dict:
 def nomad_job_allocations(job_id: str) -> str:
     """
     Get Nomad allocations for specified job ID.
-
-    Args:
-        job_id (str): Nomad Job ID.
     """
     try:
         url = f"{Config().nomad_addr}/v1/job/{job_id}/allocations"
@@ -201,9 +273,6 @@ def nomad_job_allocations(job_id: str) -> str:
 def nomad_purge_job(job_id: str) -> None:
     """
     Stop Nomad job and purge.
-
-    Args:
-        job_id (str): Nomad Job ID.
     """
     try:
         url = f"{Config().nomad_addr}/v1/job/{job_id}"
@@ -216,6 +285,7 @@ def nomad_purge_job(job_id: str) -> None:
             response.raise_for_status()
     except requests.exceptions.RequestException as e:
         on_failure(f"An error occurred during the request: {e}")
+
 
 def nomad_system_gc() -> None:
     """
@@ -238,11 +308,6 @@ def nomad_environment(
     ) -> Dict[str, str]:
     """
     Create NOMAD_VAR environment variables.
-
-    Args:
-        job_id (int): GitHub Action Job ID.
-        labels (list): Unparsed list of self-hosted labels.
-        parsed_labels (Dict): Parsed Dict of self-hosted labels.
     """
     node_arch = CpuArchitecture(parsed_labels.get("arch", "x86_64"))
     constraint_arch = CpuArchitecture(node_arch).constraint
@@ -275,9 +340,6 @@ def nomad_environment(
 def trigger_runner_job(run: Dict) -> None:
     """
     Trigger Nomad Job.
-
-    Args:
-        run (Dict): Github Action workflow run.
     """
     run_id = run["id"]
     url = f"{Config().gh_api_url}/{Config().gh_repo}/actions/runs/{run_id}/jobs"
@@ -363,15 +425,12 @@ def trigger_garbage_collector() -> None:
 
 def on_success(response: requests.Response) -> None:
     """
-    This function is executed when the URL check is successful.
-
-    Args:
-        response (requests.Responses): The response object from the request.
+    This function is executed when the REST API check is successful.
     """
     logging.info(f"Status code {response.status_code} for {response.url}")
     runs = [
         r for r in response.json().get("workflow_runs", [])
-        if r["status"] in GHA_STATUSES
+        if r["status"] in Config().gh_dispatch_statuses
     ]
 
     if runs:
@@ -381,23 +440,18 @@ def on_success(response: requests.Response) -> None:
 
 def on_failure(response: requests.Response) -> None:
     """
-    This function is executed when the URL check fails or an error occurs.
-
-    Args:
-        response (requests.Responses): The response object from the request.
+    This function is executed when the REST API check fails or an error occurs.
     """
     logging.warning(f"Status code {response.status_code} for {response.url}")
 
 
-def check_api_status(interval: int = 30) -> None:
+def start_dispatcher(interval: int) -> None:
     """
     Periodically checks the status of a given URL and takes action based on
-    the result.
-
-    Args:
-        interval (int): The time in seconds to wait between checks.
+    the result. Do the regular cleanup of existing jobs to prevent resource
+    starvation.
     """
-    logging.info(f"Starting API status checker...")
+    logging.info(f"Starting dispatcher...")
     while True:
         try:
             url = f"{Config().gh_api_url}/{Config().gh_repo}/actions/runs"
@@ -415,9 +469,10 @@ def check_api_status(interval: int = 30) -> None:
         except requests.exceptions.RequestException as e:
             on_failure(f"An error occurred during the request: {e}")
         finally:
+            report_active_jobs()
             trigger_garbage_collector()
             sleep(interval)
 
 
 if __name__ == "__main__":
-    check_api_status()
+    start_dispatcher(interval=Config().gh_polling_interval)
