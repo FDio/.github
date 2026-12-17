@@ -159,7 +159,7 @@ def nomad_running_allocations_by_job() -> Dict[str, List[dict]]:
     """
     index: Dict[str, List[dict]] = {}
     for alloc in nomad_allocations() or []:
-        index.setdefault(alloc["JobName"], []).append(alloc)
+        index.setdefault(alloc["JobID"], []).append(alloc)
     return index
 
 
