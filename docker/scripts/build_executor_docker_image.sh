@@ -133,7 +133,7 @@ bake_hst_images() {
         --env "HST_BAKE_BRANCHES=${HST_BAKE_BRANCHES:-}" \
         "$executor_image" \
         /bin/bash \
-        "$DOCKER_DOT_GITHUB_ROOT/docker/scripts/bake_hst_images.sh"; then
+        "$DOCKER_DOT_GITHUB_DIR/docker/scripts/bake_hst_images.sh"; then
         docker rm -fv "$bake_container" || true
         rm -rf "$bundle_dir"
         return 1
@@ -156,7 +156,7 @@ FROM $executor_image
 COPY *.images /opt/hst-images/
 COPY *.tar.gz /opt/hst-images/
 COPY cache-mounts/ /opt/hst-cache-mounts/
-COPY docker_cache/ $DOCKER_BUILD_DIR/docker_cache/
+COPY docker_cache/ $SCRATCH_DOCKER_BUILD/docker_cache/
 EOF
     if ! docker build --tag "$executor_image" "$bundle_dir"; then
         rm -rf "$bundle_dir"
@@ -204,7 +204,7 @@ for executor_os_name in $os_names ; do
         echo -e "$line\n"
     else
         do_docker_login
-        docker build -t "$executor_docker_image" "$DOCKER_BUILD_DIR"
+        docker build -t "$executor_docker_image" -f "$DOCKER_BUILD_DIR/Dockerfile" "$SCRATCH_DOCKER_BUILD"
         bake_hst_images "$executor_docker_image" "$executor_os_name"
         rm -f "$DOCKERFILE"
         gha_docker_image="${executor_docker_image/$EXECUTOR_CLASS/gha}"
@@ -215,6 +215,7 @@ for executor_os_name in $os_names ; do
           --platform linux/"$DEB_ARCH" \
           --tag "$gha_docker_image" \
           --build-arg BASE_IMAGE="$executor_docker_image" \
+          --build-arg DOCKER_BUILD_DIR="$SCRATCH_DOCKER_BUILD" \
           --build-arg DOCKER_GHA_RUNNER_DIR="${DOCKER_GHA_RUNNER_DIR}" \
           -f "${DOCKER_GHA_RUNNER_DIR}/Dockerfile" \
           "${DOCKER_GHA_RUNNER_DIR}"
