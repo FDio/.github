@@ -66,15 +66,15 @@ WORKDIR $DOCKER_DOWNLOADS_DIR
 
 # Copy-in temporary build tree containing
 # .github, vpp, & csit git repos
-WORKDIR $DOCKER_BUILD_DIR
+WORKDIR $SCRATCH_DOCKER_BUILD
 COPY . .
 
 # Build Environment Variables
 ENV DEBIAN_FRONTEND="noninteractive"
 ENV FDIOTOOLS_IMAGE="$executor_image"
 ENV FDIOTOOLS_EXECUTOR_CLASS="$executor_class"
-ENV DOT_GITHUB_ROOT="$DOCKER_DOT_GITHUB_ROOT"
-ENV PATH="\$PATH:$DOCKER_DOT_GITHUB_ROOT/docker/scripts"
+ENV DOT_GITHUB_DIR="$SCRATCH_DOT_GITHUB_DIR"
+ENV PATH="\$PATH:$SCRATCH_DOT_GITHUB_DIR/docker/scripts"
 
 # Configure locales
 RUN apt-get update -qq \\
@@ -176,7 +176,7 @@ RUN curl -LsSf https://astral.sh/uv/install.sh | sh
 EOF
 
     generate_apt_dockerfile_install_golang
-    if [ "$OS_ARCH" = "x86_64" ] ; then
+    if [ "$OS_CODENAME" = "$COVERITY_OS_CODENAME" ] && [ "$OS_ARCH" = "$COVERITY_OS_ARCH" ] ; then
         generate_apt_dockerfile_setup_coverity
     fi
 
@@ -198,7 +198,7 @@ generate_apt_dockerfile_clean() {
 # Clean up copy-in build tree
 RUN dbld_dump_build_logs.sh \\
   && apt-get -y autoremove \\
-  && rm -rf "/tmp/*" "$DOCKER_BUILD_FILES_DIR" "/root/.ccache"
+  && rm -rf "/tmp/*" "$SCRATCH_DOCKER_BUILD_FILES_DIR" "/root/.ccache"
 EOF
 }
 
@@ -328,15 +328,15 @@ csit_shim_generate_apt_dockerfile() {
 
 # Copy-in temporary build tree containing
 # .github, vpp, & csit git repos
-WORKDIR $DOCKER_BUILD_DIR
+WORKDIR $SCRATCH_DOCKER_BUILD
 COPY . .
 
 # Build Environment Variables
 ENV DEBIAN_FRONTEND="noninteractive"
 ENV FDIOTOOLS_IMAGE="$executor_image"
 ENV FDIOTOOLS_EXECUTOR_CLASS="$executor_class"
-ENV DOT_GITHUB_ROOT="$DOCKER_DOT_GITHUB_ROOT"
-ENV PATH="\$PATH:$DOCKER_DOT_GITHUB_ROOT/docker/scripts"
+ENV DOT_GITHUB_DIR="$SCRATCH_DOT_GITHUB_DIR"
+ENV PATH="\$PATH:$SCRATCH_DOT_GITHUB_DIR/docker/scripts"
 
 # Configure locales & timezone
 RUN apt-get update -qq \\

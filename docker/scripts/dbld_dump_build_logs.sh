@@ -16,7 +16,7 @@
 set -euxo pipefail
 
 export DOT_GITHUB_DOCKER_SCRIPTS=${DOT_GITHUB_DOCKER_SCRIPTS:-"$(dirname $BASH_SOURCE)"}
-export DOT_GITHUB_ROOT=${DOT_GITHUB_ROOT:-"$(dirname $(dirname $DOT_GITHUB_DOCKER_SCRIPTS))"}
+export DOT_GITHUB_DIR=${DOT_GITHUB_DIR:-"$(dirname $(dirname $DOT_GITHUB_DOCKER_SCRIPTS))"}
 . "$DOT_GITHUB_DOCKER_SCRIPTS/lib_common.sh"
 
 must_be_run_in_docker_build
