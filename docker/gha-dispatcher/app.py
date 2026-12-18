@@ -150,65 +150,28 @@ def parse_labels(labels: List[str]) -> Dict[str, str]:
     return parsed
 
 
-def nomad_running_allocations_by_job() -> Dict[str, List[dict]]:
+def report_active_jobs(run: Dict) -> None:
     """
-    Index running batch allocations by their Nomad job name, so queued or
-    running GHA jobs can be paired 1:1 with the Nomad allocation that serves
-    them. The pairing key is the Nomad job name, which the dispatcher sets to
-    "gha-<GitHub Actions job id>" via NOMAD_VAR_name.
+    Log a verbose report of all queued and in-progress GHA jobs.
     """
-    index: Dict[str, List[dict]] = {}
-    for alloc in nomad_allocations() or []:
-        index.setdefault(alloc["JobID"], []).append(alloc)
-    return index
-
-
-def report_active_jobs() -> None:
-    """
-    Log a verbose report of all queued and in-progress GHA jobs, printing the
-    html_url of each job and the running Nomad allocation paired with it (if
-    any). Nomad jobs are paired by name: "gha-<GitHub Actions job id>".
-    """
-    try:
-        allocs = nomad_running_allocations_by_job()
-        url = f"{Config().gh_api_url}/{Config().gh_repo}/actions/runs"
-        headers = {
-            "Authorization": f"token {Config().gh_pat}",
-            "Accept": "application/vnd.github+json",
-        }
-        params = {
-            "per_page": 100
-        }
-        total = 0
-        response = requests.get(
-            url=url, params=params, headers=headers, timeout=15
+    logging.info("GitHub Action Active Jobs:")
+    run_id = run["id"]
+    url = f"{Config().gh_api_url}/{Config().gh_repo}/actions/runs/{run_id}/jobs"
+    headers = {
+        "Authorization": f"token {Config().gh_pat}",
+        "Accept": "application/vnd.github+json",
+    }
+    response = requests.get(
+        url=url, headers=headers, timeout=15
+    )
+    response.raise_for_status()
+    for job in response.json().get("jobs", []):
+        logging.info(
+            f"{job["status"]:>11} | "
+            f"{job['name']:<40} | "
+            f"run={run_id} | "
+            f"{job['html_url']}"
         )
-        response.raise_for_status()
-        for run in response.json().get("workflow_runs", []):
-            jobs_response = requests.get(
-                url=f"{url}/{run['id']}/jobs", headers=headers, timeout=15
-            )
-            jobs_response.raise_for_status()
-            for job in jobs_response.json().get("jobs", []):
-                if job["status"] not in Config().gh_report_statuses:
-                    continue
-                total += 1
-                nomad_name = f"gha-{job['id']}"
-                paired = allocs.get(nomad_name, [])
-                if paired:
-                    detail = "; ".join(
-                        f"alloc={a['ID']} node={a.get('NodeName', '?')} "
-                        f"state={a['DesiredStatus']}/{a['ClientStatus']}"
-                        for a in paired
-                    )
-                else:
-                    detail = "no nomad allocation"
-                logging.info(
-                    f"[{job["status"]:>11}] {job['name']:<40} run={run['id']} "
-                    f"nomad={nomad_name} | {detail} | {job['html_url']}"
-                )
-    except requests.exceptions.RequestException as e:
-        logging.warning(f"Failed to report active jobs: {e}")
 
 
 def nomad_allocations() -> dict:
@@ -233,6 +196,20 @@ def nomad_allocations() -> dict:
     except requests.exceptions.RequestException as e:
         logging.warning(f"Failed to list Nomad allocations: {e}")
         return []
+
+
+def nomad_report_allocations():
+    """
+    Report details about running allocation on nomad cluster.
+    """
+    logging.info("Nomad Active Allocations:")
+    for alloc in nomad_allocations() or []:
+        logging.info(
+            f"nomad={alloc["JobID"]:>20}| "
+            f"alloc={alloc['ID']:>30} | "
+            f"node={alloc.get('NodeName', '?'):>20} | "
+            f"state={alloc['DesiredStatus']}/{alloc['ClientStatus']}"
+        )
 
 
 def nomad_jobs() -> dict:
@@ -347,18 +324,25 @@ def trigger_runner_job(run: Dict) -> None:
         "Authorization": f"token {Config().gh_pat}",
         "Accept": "application/vnd.github+json",
     }
-    response = requests.get(url=url, headers=headers)
+    response = requests.get(
+        url=url, headers=headers, timeout=15
+    )
     response.raise_for_status()
-    jobs = response.json().get("jobs", [])
-
-    for job in jobs:
-        if "queued" not in job["status"]:
+    for job in response.json().get("jobs", []):
+        if job["status"] not in Config().gh_dispatch_statuses:
             continue
         job_id = job["id"]
         labels = job["labels"] if "labels" in job else []
         parsed_labels = parse_labels(labels)
 
-        logging.info(f"Found: {run_id} | {set(labels)}")
+        logging.info(
+            f"found: "
+            f"{job["status"]:>11} | "
+            f"{job['name']:<40} | "
+            f"run={run_id} | "
+            f"{job['html_url']}"
+            f"{set(labels)}"
+        )
 
         if "nomad" not in labels:
             continue
@@ -369,7 +353,7 @@ def trigger_runner_job(run: Dict) -> None:
             open("job.nomad.hcl", "r") as src,
             NamedTemporaryFile(mode="w", suffix=".hcl", delete=True) as tmp,
         ):
-            logging.info(f"Starting: {run_id} | {set(labels)}")
+            logging.info(f"spawning: {run_id} | {set(labels)}")
             tmp_file_path = Path(tmp.name)
             cmd = ["nomad", "job", "run", tmp_file_path]
             env = os.environ | nomad_environment(job_id, labels, parsed_labels)
@@ -428,11 +412,18 @@ def on_success(response: requests.Response) -> None:
     This function is executed when the REST API check is successful.
     """
     logging.info(f"Status code {response.status_code} for {response.url}")
+    runs_all = [
+        r for r in response.json().get("workflow_runs", [])
+        if r["status"] in Config().gh_report_statuses
+    ]
+    if runs_all:
+        for run in runs_all:
+            report_active_jobs(run)
+
     runs = [
         r for r in response.json().get("workflow_runs", [])
         if r["status"] in Config().gh_dispatch_statuses
     ]
-
     if runs:
         for run in runs:
             trigger_runner_job(run)
@@ -459,8 +450,11 @@ def start_dispatcher(interval: int) -> None:
                 "Authorization": f"token {Config().gh_pat}",
                 "Accept": "application/vnd.github+json",
             }
+            params = {
+                "per_page": 100
+            }
             response = requests.get(
-                url=url, headers=headers, timeout=15
+                url=url, headers=headers, params=params, timeout=15
             )
             if response.ok:
                 on_success(response)
@@ -469,7 +463,7 @@ def start_dispatcher(interval: int) -> None:
         except requests.exceptions.RequestException as e:
             on_failure(f"An error occurred during the request: {e}")
         finally:
-            report_active_jobs()
+            nomad_report_allocations()
             trigger_garbage_collector()
             sleep(interval)
 
