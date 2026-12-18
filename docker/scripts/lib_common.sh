@@ -21,7 +21,7 @@ fi
 alias lib_common_imported="true"
 
 export DOT_GITHUB_DOCKER_SCRIPTS=${DOT_GITHUB_DOCKER_SCRIPTS:-"$(dirname $BASH_SOURCE)"}
-export DOT_GITHUB_ROOT=${DOT_GITHUB_ROOT:-"$(dirname $(dirname $DOT_GITHUB_DOCKER_SCRIPTS))"}
+export DOT_GITHUB_DIR=${DOT_GITHUB_DIR:-"$(dirname $(dirname $DOT_GITHUB_DOCKER_SCRIPTS))"}
 
 must_be_run_as_root_or_docker_group() {
     set_opts="$-"
@@ -76,7 +76,7 @@ echo_log() {
 dump_echo_log() {
     [ -z "$(alias running_in_docker_build 2> /dev/null)" ] && return 0
     echo -e "\n\n####> $(date -u) Build log ($FDIOTOOLS_IMAGE_BUILD_LOG):"
-    cat "$FDIOTOOLS_IMAGE_BUILD_LOG"
+    cat "$FDIOTOOLS_IMAGE_BUILD_LOG" || true
 }
 
 do_git_config() {
@@ -245,9 +245,12 @@ executor_verify_os_name() {
 
 # Docker variables
 export DOCKER_DATE=${DOCKER_DATE:-"$(date -u +%Y_%m_%d_%H%M%S_UTC)"}
-export DOCKER_BUILD_DIR="/scratch/docker-build"
+export SCRATCH_DOCKER_BUILD="/scratch/docker-build"
+export SCRATCH_DOT_GITHUB_DIR="$SCRATCH_DOCKER_BUILD/.github"
+export SCRATCH_DOCKER_BUILD_FILES_DIR="$SCRATCH_DOCKER_BUILD/files"
+export DOCKER_BUILD_DIR=${DOCKER_BUILD_DIR:-"$SCRATCH_DOCKER_BUILD"}
 export DOCKER_BUILD_VENV_DIR="$DOCKER_BUILD_DIR"/venv
-export DOCKER_DOT_GITHUB_ROOT="$DOCKER_BUILD_DIR"/.github
+export DOCKER_DOT_GITHUB_DIR="$DOCKER_BUILD_DIR"/.github
 export DOCKERFILE="$DOCKER_BUILD_DIR"/Dockerfile
 export DOCKERIGNOREFILE="$DOCKER_BUILD_DIR"/.dockerignore
 export DOCKERFILE_FROM=${DOCKERFILE_FROM:="${OS_ID}:${OS_VERSION_ID}"}
@@ -259,26 +262,22 @@ export DOCKER_DOWNLOADS_DIR="/root/Downloads"
 export DOCKER_BUILD_FILES_DIR="$DOCKER_BUILD_DIR"/files
 export DOCKER_GOLANG_VERSION="1.27.5"
 export DOCKER_GHA_RUNNER_VERSION="2.339.0"
-export DOCKER_DOT_GITHUB_GHA_RUNNER_DIR="$DOCKER_DOT_GITHUB_ROOT"/docker/gha-runner
+export DOCKER_DOT_GITHUB_GHA_RUNNER_DIR="$DOCKER_DOT_GITHUB_DIR"/docker/gha-runner
 export DOCKER_GHA_RUNNER_DIR="$DOCKER_BUILD_DIR"/gha-runner
+export DOT_GITHUB_GHA_RUNNER_DIR="$DOT_GITHUB_DIR"/gha-runner
 export DOCKER_BLACK_DUCK_DIR="$DOCKER_BUILD_DIR/black-duck"
 export DOCKER_BUILD_COVERITY_TARBALL=${DOCKER_BUILD_COVERITY_TARBALL:-/tmp/coverity_tarball.tgz}
 
+# Coverity OS variables
+export COVERITY_OS_CODENAME="resolute"
+export COVERITY_OS_ARCH="x86_64"
+
 docker_build_setup_ciman() {
-    if [ "$(dirname $DOT_GITHUB_ROOT)" != "$DOCKER_BUILD_DIR" ] ; then
-        if [ -d "$DOCKER_BUILD_DIR" ] ; then
-            echo_log "Removing existing DOCKER_BUILD_DIR: $DOCKER_BUILD_DIR..."
-            local sudo_cmd=""
-            if [ "$(whoami)" != "$(stat -c %U $DOCKER_BUILD_DIR)" ] ; then
-                sudo_cmd="sudo"
-            fi
-            ${sudo_cmd} rm -rf "$DOCKER_BUILD_DIR"
-            mkdir -p "$DOCKER_BUILD_LOG_DIR"
-        fi
-        echo_log "Syncing $DOT_GITHUB_ROOT into $DOCKER_DOT_GITHUB_ROOT..."
+    if [ "$(dirname $DOT_GITHUB_DIR)" != "$DOCKER_BUILD_DIR" ] ; then
+        echo_log "Syncing $DOT_GITHUB_DIR into $DOCKER_DOT_GITHUB_DIR..."
         mkdir -p "$DOCKER_BUILD_DIR"
         chmod 777 "$DOCKER_BUILD_DIR"
-        rsync -a "$DOT_GITHUB_ROOT/." "$DOCKER_DOT_GITHUB_ROOT"
+        rsync -a "$DOT_GITHUB_DIR/." "$DOCKER_DOT_GITHUB_DIR"
     else
         mkdir -p "$DOCKER_BUILD_DIR"
         chmod 777 "$DOCKER_BUILD_DIR"
