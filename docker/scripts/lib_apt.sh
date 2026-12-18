@@ -249,7 +249,6 @@ builder_generate_apt_dockerfile() {
     local vpp_install_skip_sysctl_envvar="";
 
     generate_apt_dockerfile_common "$executor_class" "$executor_image"
-    csit_builder_generate_docker_build_files
     cat <<EOF >>"$DOCKERFILE"
 
 # Install LF-IT requirements
@@ -260,11 +259,6 @@ RUN apt-get update -qq \\
 
 # Install packagecloud requirements
 RUN gem install rake package_cloud
-
-# Install CSIT ssh requirements
-# TODO: Verify why badkey is required & figure out how to avoid it.
-COPY files/badkey /root/.ssh/id_rsa
-COPY files/sshconfig /root/.ssh/config
 
 # CI Runtime Environment
 WORKDIR /
