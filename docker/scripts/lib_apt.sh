@@ -198,7 +198,7 @@ generate_apt_dockerfile_clean() {
 # Clean up copy-in build tree
 RUN dbld_dump_build_logs.sh \\
   && apt-get -y autoremove \\
-  && rm -rf "/tmp/*" "$SCRATCH_DOCKER_BUILD_FILES_DIR" "/root/.ccache"
+  && rm -rf "/tmp/*" "/root/.ccache"
 EOF
 }
 
