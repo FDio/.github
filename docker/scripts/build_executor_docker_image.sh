@@ -133,7 +133,7 @@ bake_hst_images() {
         --env "HST_BAKE_BRANCHES=${HST_BAKE_BRANCHES:-}" \
         "$executor_image" \
         /bin/bash \
-        "$DOCKER_DOT_GITHUB_DIR/docker/scripts/bake_hst_images.sh"; then
+        "$SCRATCH_DOT_GITHUB_DIR/docker/scripts/bake_hst_images.sh"; then
         docker rm -fv "$bake_container" || true
         rm -rf "$bundle_dir"
         return 1
@@ -144,7 +144,7 @@ bake_hst_images() {
         return 1
     fi
     mkdir -p "$bundle_dir/docker_cache"
-    if ! docker cp "$bake_container:$DOCKER_BUILD_DIR/docker_cache/." "$bundle_dir/docker_cache/"; then
+    if ! docker cp "$bake_container:$SCRATCH_DOCKER_BUILD/docker_cache/." "$bundle_dir/docker_cache/"; then
         docker rm -fv "$bake_container" || true
         rm -rf "$bundle_dir"
         return 1
