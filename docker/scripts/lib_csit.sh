@@ -28,17 +28,9 @@ export DOT_GITHUB_DOCKER_SCRIPTS="${DOT_GITHUB_DOCKER_SCRIPTS:-$(dirname ${BASH_
 # first and master last.
 #
 declare -A CSIT_VPP_BRANCHES
-CSIT_VPP_BRANCHES["ubuntu-24.04"]="stable/2602 stable/2606 master"
+CSIT_VPP_BRANCHES["ubuntu-24.04"]="stable/2606 stable/2610 master"
 CSIT_VPP_BRANCHES["ubuntu-26.04"]="master"
 export CSIT_VPP_BRANCHES
-
-CSIT_SUPPORTED_EXECUTOR_CLASSES="builder"
-csit_supported_executor_class() {
-    if ! grep -q "${1:-}" <<< "$CSIT_SUPPORTED_EXECUTOR_CLASSES" ; then
-        return 1
-    fi
-    return 0
-}
 
 # TODO: Remove 24.04 once the CSIT perf testbed upgrade is complete
 csit_supported_os() {
@@ -51,7 +43,7 @@ csit_supported_os() {
 
 csit_checkout_branch_for_vpp() {
     local vpp_branch="$1"
-    local csit_dir="$DOCKER_CSIT_DIR"
+    local csit_dir="$PROD_CSIT_DIR"
     local csit_bash_function_dir="$csit_dir/resources/libraries/bash/function"
 
     # import checkout_csit_for_vpp() if not defined
@@ -67,12 +59,12 @@ csit_install_packages() {
     local branch="$1"
     local branchname
     branchname="$(echo $branch | sed -e 's,/,_,')"
-    local csit_dir="$DOCKER_CSIT_DIR"
+    local csit_dir="$PROD_CSIT_DIR"
     local csit_ansible_dir="$csit_dir/fdio.infra.ansible"
     if [ ! -d "$csit_ansible_dir" ] ; then
         csit_ansible_dir="$csit_dir/resources/tools/testbed-setup/ansible"
     fi
-    local bld_log="$DOCKER_BUILD_LOG_DIR/$FDIOTOOLS_IMAGENAME"
+    local bld_log="$PROD_LOG_DIR/$FDIOTOOLS_IMAGENAME"
     bld_log="${bld_log}-$branchname-csit_install_packages-bld.log"
 
     git clean -qfdx
@@ -85,10 +77,9 @@ csit_install_packages() {
     local yaml_files
     yaml_files="$(grep -r packages_by $csit_ansible_dir | cut -d: -f1 | sort -u | grep -v $exclude_roles)"
     packages="$(dbld_csit_find_ansible_packages.py --$OS_ID --$OS_ARCH $yaml_files)"
-    packages="${packages/resolute /}"
     packages="${packages/jammy /}"
-    packages="${packages/focal /}"
     packages="${packages/noble /}"
+    packages="${packages/resolute /}"
     packages="${packages/libmbedcrypto1/libmbedcrypto3}"
     packages="${packages/libmbedtls10/libmbedtls12}"
     packages="$(echo ${packages//python\-/python3\-} | tr ' ' '\n' | sort -u | xargs)"
@@ -110,7 +101,7 @@ csit_install_packages() {
 
 csit_install_hugo() {
     local branch="$1"
-    CSIT_DIR="$DOCKER_CSIT_DIR"
+    CSIT_DIR="$PROD_CSIT_DIR"
 
     if [ -f "$CSIT_DIR/VPP_REPO_URL" ] \
            && [ -f "$CSIT_DIR/requirements.txt" ]; then
@@ -120,7 +111,7 @@ csit_install_hugo() {
         # vpp to csit branch name nomenclature
         branchname="${branch////_}"
         local csit_bash_function_dir="$CSIT_DIR/resources/libraries/bash/function"
-        local bld_log="$DOCKER_BUILD_LOG_DIR"
+        local bld_log="$PROD_LOG_DIR"
         bld_log="${bld_log}/$FDIOTOOLS_IMAGENAME-$branchname-csit_install_hugo-bld.log"
 
         description="Install CSIT hugo packages from $branch branch"
@@ -140,7 +131,7 @@ csit_pip_cache() {
     local branch="$1"
     # ensure PS1 is defined (used by virtualenv activate script)
     PS1=${PS1:-"#"}
-    CSIT_DIR="$DOCKER_CSIT_DIR"
+    CSIT_DIR="$PROD_CSIT_DIR"
 
     if [ -f "$CSIT_DIR/VPP_REPO_URL" ] \
            && [ -f "$CSIT_DIR/requirements.txt" ]; then
@@ -150,7 +141,7 @@ csit_pip_cache() {
         # vpp to csit branch name nomenclature
         branchname="${branch////_}"
         local csit_bash_function_dir="$CSIT_DIR/resources/libraries/bash/function"
-        local bld_log="$DOCKER_BUILD_LOG_DIR"
+        local bld_log="$PROD_LOG_DIR"
         bld_log="${bld_log}/$FDIOTOOLS_IMAGENAME-$branchname-csit_pip_cache-bld.log"
         export PYTHONPATH=$CSIT_DIR
 
@@ -177,11 +168,10 @@ csit_pip_cache() {
 }
 
 docker_build_setup_csit() {
-    if csit_supported_executor_class "$EXECUTOR_CLASS" ; then
-        if [ ! -d "$DOCKER_CSIT_DIR" ] ; then
-            echo_log "Cloning CSIT into $DOCKER_CSIT_DIR..."
-            git clone -q https://gerrit.fd.io/r/csit "$DOCKER_CSIT_DIR"
-        fi
-        clean_git_repo "$DOCKER_CSIT_DIR"
+    if [ -d "$STAGE_CSIT_DIR" ] ; then
+        clean_git_repo "$STAGE_CSIT_DIR"
+    else
+        echo "ERROR: Missing csit repository workspace: $STAGE_CSIT_DIR!"
+        exit 1
     fi
 }

@@ -84,7 +84,7 @@ do_git_config() {
         echo_log "ERROR: do_git_config(): Invalid number of arguments ($#)!"
         return 1
     fi
-    cd "$DOCKER_BUILD_DIR/$1"
+    cd "$PROD_DOCKER_BUILD/$1"
 
     # Add user to git config so git commands don't fail
     local git_config_list="$(git config -l)"
@@ -159,7 +159,6 @@ export EXECUTOR_ROLES="sandbox test"
 export EXECUTOR_DEFAULT_CLASS="builder"
 export EXECUTOR_CLASS=${EXECUTOR_CLASS:-"$EXECUTOR_DEFAULT_CLASS"}
 export EXECUTOR_CLASS_ARCH="$EXECUTOR_DEFAULT_CLASS-$OS_ARCH"
-export EXECUTOR_CLASSES="$EXECUTOR_DEFAULT_CLASS"
 export EXECUTOR_ARCHS="aarch64 x86_64"
 declare -A EXECUTOR_CLASS_ARCH_OS_NAMES
 EXECUTOR_CLASS_ARCH_OS_NAMES["builder-aarch64"]="ubuntu-22.04 ubuntu-24.04 ubuntu-26.04"
@@ -241,51 +240,42 @@ executor_verify_os_name() {
 
 # Docker variables
 export DOCKER_DATE=${DOCKER_DATE:-"$(date -u +%Y_%m_%d_%H%M%S_UTC)"}
-export SCRATCH_DOCKER_BUILD="/scratch/docker-build"
-export SCRATCH_DOT_GITHUB_DIR="$SCRATCH_DOCKER_BUILD/.github"
-export DOCKER_BUILD_DIR=${DOCKER_BUILD_DIR:-"$SCRATCH_DOCKER_BUILD"}
-export DOCKER_BUILD_VENV_DIR="$DOCKER_BUILD_DIR"/venv
-export DOCKER_DOT_GITHUB_DIR="$DOCKER_BUILD_DIR"/.github
-export DOCKERFILE="$DOCKER_BUILD_DIR"/Dockerfile
-export DOCKERIGNOREFILE="$DOCKER_BUILD_DIR"/.dockerignore
+export PROD_DOCKER_BUILD="/scratch/docker-build"
+export PROD_GHA_RUNNER_DIR="$PROD_DOCKER_BUILD"/gha-runner
+export PROD_VPP_DIR="$PROD_DOCKER_BUILD"/vpp
+export PROD_VPP_DL_CACHE_DIR="$PROD_DOCKER_BUILD"/vpp_ext_deps_downloads
+export PROD_CSIT_DIR="$PROD_DOCKER_BUILD"/csit
+export PROD_BLACK_DUCK_DIR="$PROD_DOCKER_BUILD/black-duck"
+export PROD_DOT_GITHUB_DIR="$PROD_DOCKER_BUILD/.github"
+export PROD_DOT_GITHUB_GHA_RUNNER_DIR="$PROD_DOT_GITHUB_DIR"/docker/gha-runner
+export PROD_VENV_DIR="$PROD_DOCKER_BUILD"/venv
+export PROD_ROOT_DOWNLOADS_DIR="/root/Downloads"
+export STAGE_DOCKER_BUILD="/scratch/docker-build.stage"
+export STAGE_VPP_DIR="$STAGE_DOCKER_BUILD"/vpp
+export STAGE_VPP_DL_CACHE_DIR="$STAGE_DOCKER_BUILD"/vpp_ext_deps_downloads
+export STAGE_CSIT_DIR="$STAGE_DOCKER_BUILD"/csit
+export STAGE_DOT_GITHUB_DIR="$STAGE_DOCKER_BUILD"/.github
+export STAGE_DOT_GITHUB_GHA_RUNNER_DIR="$STAGE_DOT_GITHUB_DIR"/docker/gha-runner
+export STAGE_GHA_RUNNER_DIR="$STAGE_DOCKER_BUILD"/gha-runner
+export DOCKERFILE="$STAGE_DOCKER_BUILD"/Dockerfile
+export DOCKERIGNOREFILE="$STAGE_DOCKER_BUILD"/.dockerignore
 export DOCKERFILE_FROM=${DOCKERFILE_FROM:="${OS_ID}:${OS_VERSION_ID}"}
 export DOCKER_TAG="$DOCKER_DATE-$OS_ARCH"
-export DOCKER_VPP_DIR="$DOCKER_BUILD_DIR"/vpp
-export DOCKER_VPP_DL_CACHE_DIR="$DOCKER_BUILD_DIR"/vpp_ext_deps_downloads
-export DOCKER_CSIT_DIR="$DOCKER_BUILD_DIR"/csit
-export DOCKER_DOWNLOADS_DIR="/root/Downloads"
 export DOCKER_GOLANG_VERSION="1.27.5"
 export DOCKER_GHA_RUNNER_VERSION="2.339.0"
-export DOCKER_DOT_GITHUB_GHA_RUNNER_DIR="$DOCKER_DOT_GITHUB_DIR"/docker/gha-runner
-export DOCKER_GHA_RUNNER_DIR="$DOCKER_BUILD_DIR"/gha-runner
-export DOT_GITHUB_GHA_RUNNER_DIR="$DOT_GITHUB_DIR"/gha-runner
-export DOCKER_BLACK_DUCK_DIR="$DOCKER_BUILD_DIR/black-duck"
-export DOCKER_BUILD_COVERITY_TARBALL=${DOCKER_BUILD_COVERITY_TARBALL:-/tmp/coverity_tarball.tgz}
 
 # Coverity OS variables
 export COVERITY_OS_CODENAME="resolute"
 export COVERITY_OS_ARCH="x86_64"
-
-docker_build_setup_ciman() {
-    if [ "$(dirname $DOT_GITHUB_DIR)" != "$DOCKER_BUILD_DIR" ] ; then
-        echo_log "Syncing $DOT_GITHUB_DIR into $DOCKER_DOT_GITHUB_DIR..."
-        mkdir -p "$DOCKER_BUILD_DIR"
-        chmod 777 "$DOCKER_BUILD_DIR"
-        rsync -a "$DOT_GITHUB_DIR/." "$DOCKER_DOT_GITHUB_DIR"
-    else
-        mkdir -p "$DOCKER_BUILD_DIR"
-        chmod 777 "$DOCKER_BUILD_DIR"
-    fi
-}
 
 # Variables used in docker build environment
 set_opts="$-"
 set +u # disable undefined variable check
 if [ -n "$FDIOTOOLS_IMAGE" ] ; then
     alias running_in_docker_build=true
-    export DOCKER_BUILD_LOG_DIR="$DOCKER_BUILD_DIR/logs"
+    export PROD_LOG_DIR="$PROD_DOCKER_BUILD/logs"
     export FDIOTOOLS_IMAGENAME="$(echo $FDIOTOOLS_IMAGE | sed -e 's/:/-/' -e 's,/,_,g')"
-    export FDIOTOOLS_IMAGE_BUILD_LOG="$DOCKER_BUILD_LOG_DIR/$FDIOTOOLS_IMAGENAME.log"
-    mkdir -p $DOCKER_BUILD_LOG_DIR
+    export FDIOTOOLS_IMAGE_BUILD_LOG="$PROD_LOG_DIR/$FDIOTOOLS_IMAGENAME.log"
+    mkdir -p $PROD_LOG_DIR
 fi
 grep -q u <<< "$set_opts" && set -u # re-enable undefined variable check

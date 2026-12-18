@@ -17,7 +17,7 @@ docker info >/dev/null
 
 bundle_dir=${HST_BUNDLE_DIR:-/tmp/hst-bundle}
 mkdir -p "$bundle_dir/cache-mounts"
-cd "$DOCKER_VPP_DIR"
+cd "$PROD_VPP_DIR"
 
 bake_branches=${HST_BAKE_BRANCHES:-${VPP_BRANCHES[$OS_NAME]}}
 for branch in $bake_branches; do
@@ -50,7 +50,7 @@ for branch in $bake_branches; do
     # shellcheck disable=SC2016
     ext_deps_deb=$(make --no-print-directory -s -C build/external \
         --eval='hst-ext-deps-package:;@echo $(DEV_DEB)' hst-ext-deps-package)
-    ext_deps_package="$DOCKER_DOWNLOADS_DIR/$ext_deps_deb"
+    ext_deps_package="$PROD_ROOT_DOWNLOADS_DIR/$ext_deps_deb"
     if [ ! -f "$ext_deps_package" ]; then
         echo "ERROR: Missing cached external dependencies for $branch: $ext_deps_package" >&2
         exit 1

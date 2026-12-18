@@ -38,8 +38,8 @@ for branch in ${VPP_BRANCHES[$OS_NAME]} ; do
 
     # Download, build, and cache external deps packages
     make_vpp "install-ext-deps" "$branch"
-    vpp_ext_dir="$DOCKER_VPP_DIR/build/external"
-    rsync -ac $vpp_ext_dir/downloads/. $DOCKER_DOWNLOADS_DIR || true
+    vpp_ext_dir="$PROD_VPP_DIR/build/external"
+    rsync -ac $vpp_ext_dir/downloads/. $PROD_ROOT_DOWNLOADS_DIR || true
     if which apt >/dev/null ; then
         vpp_ext_deps_pkg=$vpp_ext_dir/$(dpkg -l vpp-ext-deps 2>/dev/null | mawk '/vpp-ext-deps/{print $2"_"$3"_"$4".deb"}')
     else
@@ -47,7 +47,7 @@ for branch in ${VPP_BRANCHES[$OS_NAME]} ; do
         exit 1
     fi
     if [ -f "$vpp_ext_deps_pkg" ] ; then
-        cp -f "$vpp_ext_deps_pkg" $DOCKER_DOWNLOADS_DIR
+        cp -f "$vpp_ext_deps_pkg" $PROD_ROOT_DOWNLOADS_DIR
     else
         echo "ERROR: Missing VPP external deps package: '$vpp_ext_deps_pkg'"
         exit 1

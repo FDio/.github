@@ -46,7 +46,7 @@ export DOT_GITHUB_DOCKER_SCRIPTS=${DOT_GITHUB_DOCKER_SCRIPTS:-"$(dirname $BASH_S
 dump_apt_package_list() {
     branchname="$(echo $branch | sed -e 's,/,_,')"
     dpkg -l > \
-         "$DOCKER_BUILD_LOG_DIR/$FDIOTOOLS_IMAGENAME-$branchname-apt-packages.log"
+         "$PROD_LOG_DIR/$FDIOTOOLS_IMAGENAME-$branchname-apt-packages.log"
 }
 
 apt_install_packages() {
@@ -62,19 +62,19 @@ generate_apt_dockerfile_common() {
     cat <<EOF >>"$DOCKERFILE"
 
 # Create download dir to cache external tarballs
-WORKDIR $DOCKER_DOWNLOADS_DIR
+WORKDIR $PROD_ROOT_DOWNLOADS_DIR
 
 # Copy-in temporary build tree containing
 # .github, vpp, & csit git repos
-WORKDIR $SCRATCH_DOCKER_BUILD
+WORKDIR $PROD_DOCKER_BUILD
 COPY . .
 
 # Build Environment Variables
 ENV DEBIAN_FRONTEND="noninteractive"
 ENV FDIOTOOLS_IMAGE="$executor_image"
 ENV FDIOTOOLS_EXECUTOR_CLASS="$executor_class"
-ENV DOT_GITHUB_DIR="$SCRATCH_DOT_GITHUB_DIR"
-ENV PATH="\$PATH:$SCRATCH_DOT_GITHUB_DIR/docker/scripts"
+ENV DOT_GITHUB_DIR="$PROD_DOT_GITHUB_DIR"
+ENV PATH="\$PATH:$PROD_DOT_GITHUB_DIR/docker/scripts"
 
 # Configure locales
 RUN apt-get update -qq \\
@@ -227,13 +227,13 @@ EOF
 }
 
 generate_apt_dockerfile_setup_coverity() {
-    if [ -d "${DOCKER_BLACK_DUCK_BIN-}" ] ; then
+    if [ -d "${PROD_BLACK_DUCK_BIN-}" ] ; then
     cat <<EOF >>"$DOCKERFILE"
 
 # Set Coverity build tools for static analysis
 #
-ENV BLACK_DUCK_BIN=$DOCKER_BLACK_DUCK_BIN
-ENV PATH=\$PATH:$DOCKER_BLACK_DUCK_BIN
+ENV BLACK_DUCK_BIN=$PROD_BLACK_DUCK_BIN
+ENV PATH=\$PATH:$PROD_BLACK_DUCK_BIN
 EOF
     else
         echo "ERROR: Coverity static analysis tools not installed!"

@@ -26,7 +26,7 @@ dump_build_logs() {
     set +e # disable exit on errors
 
     # Find errors
-    local found="$(grep -nisH error $DOCKER_BUILD_LOG_DIR/*-bld.log)"
+    local found="$(grep -nisH error $PROD_LOG_DIR/*-bld.log)"
     if [ -n "$found" ] ; then
         echo -e "\nErrors found in build log files:\n$found\n"
     else
@@ -34,7 +34,7 @@ dump_build_logs() {
     fi
 
     # Find warnings
-    found="$(grep -nisH warning $DOCKER_BUILD_LOG_DIR/*-bld.log)"
+    found="$(grep -nisH warning $PROD_LOG_DIR/*-bld.log)"
     if [ -n "$found" ] ; then
         echo -e "\nWarnings found in build log files:\n$found\n"
     else
@@ -45,7 +45,7 @@ dump_build_logs() {
 }
 
 dump_cache_files() {
-    local cache_files_log="$DOCKER_BUILD_LOG_DIR/cached_files.json"
+    local cache_files_log="$PROD_LOG_DIR/cached_files.json"
     tree -a --timefmt "+%Y-%m-%d %H:%M:%S" --prune /root
     tree -afJ --timefmt "+%Y-%m-%d %H:%M:%S" --prune -o "$cache_files_log" /root
 }

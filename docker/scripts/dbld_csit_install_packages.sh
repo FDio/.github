@@ -32,8 +32,8 @@ else
     echo_log "Starting  $(basename $0)"
 fi
 
-python3 -m venv "$DOCKER_BUILD_VENV_DIR"
-source "$DOCKER_BUILD_VENV_DIR"/bin/activate
+python3 -m venv "$PROD_VENV_DIR"
+source "$PROD_VENV_DIR"/bin/activate
 
 do_git_config csit
 for vpp_branch in ${CSIT_VPP_BRANCHES[$OS_NAME]} ; do
@@ -49,7 +49,7 @@ for vpp_branch in ${CSIT_VPP_BRANCHES[$OS_NAME]} ; do
     deactivate
     # Install/cache python packages
     csit_pip_cache "$csit_branch"
-    source "$DOCKER_BUILD_VENV_DIR"/bin/activate
+    source "$PROD_VENV_DIR"/bin/activate
 done
 
 # Install csit OS packages

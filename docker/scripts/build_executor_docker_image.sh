@@ -104,10 +104,10 @@ done
 
 docker_build_setup_gha() {
     if vpp_supported_executor_class ; then
-        rm -rf "$DOCKER_GHA_RUNNER_DIR"
-        mkdir -p "$DOCKER_GHA_RUNNER_DIR"
-        cp "$DOCKER_DOT_GITHUB_GHA_RUNNER_DIR"/* "$DOCKER_GHA_RUNNER_DIR"
-        pushd "$DOCKER_GHA_RUNNER_DIR"
+        rm -rf "$STAGE_GHA_RUNNER_DIR"
+        mkdir -p "$STAGE_GHA_RUNNER_DIR"
+        cp "$STAGE_DOT_GITHUB_GHA_RUNNER_DIR"/* "$STAGE_GHA_RUNNER_DIR"
+        pushd "$STAGE_GHA_RUNNER_DIR"
         local gha_runner_tarball="actions-runner-linux-${GHA_ARCH}-${DOCKER_GHA_RUNNER_VERSION}.tar.gz"
         wget -q https://github.com/actions/runner/releases/download/v${DOCKER_GHA_RUNNER_VERSION}/"$gha_runner_tarball"
         tar xzf ./"$gha_runner_tarball"
@@ -133,7 +133,7 @@ bake_hst_images() {
         --env "HST_BAKE_BRANCHES=${HST_BAKE_BRANCHES:-}" \
         "$executor_image" \
         /bin/bash \
-        "$SCRATCH_DOT_GITHUB_DIR/docker/scripts/bake_hst_images.sh"; then
+        "$PROD_DOT_GITHUB_DIR/docker/scripts/bake_hst_images.sh"; then
         docker rm -fv "$bake_container" || true
         rm -rf "$bundle_dir"
         return 1
@@ -144,7 +144,7 @@ bake_hst_images() {
         return 1
     fi
     mkdir -p "$bundle_dir/docker_cache"
-    if ! docker cp "$bake_container:$SCRATCH_DOCKER_BUILD/docker_cache/." "$bundle_dir/docker_cache/"; then
+    if ! docker cp "$bake_container:$PROD_DOCKER_BUILD/docker_cache/." "$bundle_dir/docker_cache/"; then
         docker rm -fv "$bake_container" || true
         rm -rf "$bundle_dir"
         return 1
@@ -156,7 +156,7 @@ FROM $executor_image
 COPY *.images /opt/hst-images/
 COPY *.tar.gz /opt/hst-images/
 COPY cache-mounts/ /opt/hst-cache-mounts/
-COPY docker_cache/ $SCRATCH_DOCKER_BUILD/docker_cache/
+COPY docker_cache/ $PROD_DOCKER_BUILD/docker_cache/
 EOF
     if ! docker build --tag "$executor_image" "$bundle_dir"; then
         rm -rf "$bundle_dir"
@@ -166,7 +166,6 @@ EOF
 }
 
 # Build the specified docker images
-docker_build_setup_ciman
 docker_build_setup_vpp
 docker_build_setup_csit
 docker_build_setup_gha
@@ -204,22 +203,23 @@ for executor_os_name in $os_names ; do
         echo -e "$line\n"
     else
         do_docker_login
-        docker build -t "$executor_docker_image" -f "$DOCKER_BUILD_DIR/Dockerfile" "$SCRATCH_DOCKER_BUILD"
+        docker build -t "$executor_docker_image" -f "$STAGE_DOCKER_BUILD/Dockerfile" "$STAGE_DOCKER_BUILD"
         bake_hst_images "$executor_docker_image" "$executor_os_name"
         rm -f "$DOCKERFILE"
         gha_docker_image="${executor_docker_image/$EXECUTOR_CLASS/gha}"
-        pushd "$DOCKER_GHA_RUNNER_DIR"
+        pushd "$STAGE_GHA_RUNNER_DIR"
         docker build \
           --load \
           --no-cache \
           --platform linux/"$DEB_ARCH" \
           --tag "$gha_docker_image" \
           --build-arg BASE_IMAGE="$executor_docker_image" \
-          --build-arg DOCKER_BUILD_DIR="$SCRATCH_DOCKER_BUILD" \
-          --build-arg DOCKER_GHA_RUNNER_DIR="${DOCKER_GHA_RUNNER_DIR}" \
-          -f "${DOCKER_GHA_RUNNER_DIR}/Dockerfile" \
-          "${DOCKER_GHA_RUNNER_DIR}"
+          --build-arg PROD_DOCKER_BUILD="$PROD_DOCKER_BUILD" \
+          --build-arg PROD_GHA_RUNNER_DIR="$PROD_GHA_RUNNER_DIR" \
+          -f "${STAGE_GHA_RUNNER_DIR}/Dockerfile" \
+          "${STAGE_GHA_RUNNER_DIR}"
          popd
+        docker rmi -f "$executor_docker_image"
         if [ -n "$ci_tag" ] ; then
             gha_ci_image="${repository/$EXECUTOR_CLASS/gha}:$ci_tag"
             echo -e "\nAdding docker tag $gha_ci_image to $gha_docker_image"

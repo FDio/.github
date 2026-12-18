@@ -36,7 +36,7 @@ make_vpp_hst() {
     local target=$1
     local branch=${2:-"master"}
     local branchname=${branch/\//_}
-    local bld_log="$DOCKER_BUILD_LOG_DIR"
+    local bld_log="$PROD_LOG_DIR"
     bld_log="${bld_log}/$FDIOTOOLS_IMAGENAME-$branchname"
     bld_log="${bld_log}-make_vpp_hst_${target}-bld.log"
 
@@ -57,11 +57,11 @@ make_vpp() {
     local branch=${2:-"master"}
     local clean=${3:-"true"}
     local branchname=${branch/\//_}
-    local bld_log="$DOCKER_BUILD_LOG_DIR"
+    local bld_log="$PROD_LOG_DIR"
     if [ "$target" = "install-ext-deps" ] ; then
-        if [ -d "$DOCKER_VPP_DL_CACHE_DIR" ] ; then
-            mkdir -p "$DOCKER_DOWNLOADS_DIR"
-            cp -a "$DOCKER_VPP_DL_CACHE_DIR"/* "$DOCKER_DOWNLOADS_DIR" || true
+        if [ -d "$PROD_VPP_DL_CACHE_DIR" ] ; then
+            mkdir -p "$PROD_ROOT_DOWNLOADS_DIR"
+            cp -a "$PROD_VPP_DL_CACHE_DIR"/* "$PROD_ROOT_DOWNLOADS_DIR" || true
         fi
     fi
     bld_log="${bld_log}/$FDIOTOOLS_IMAGENAME-$branchname"
@@ -86,7 +86,7 @@ make_vpp_test() {
     local target=$1
     local branch=${2:-"master"}
     local branchname=${branch/\//_}
-    local bld_log="$DOCKER_BUILD_LOG_DIR"
+    local bld_log="$PROD_LOG_DIR"
     bld_log="${bld_log}/$FDIOTOOLS_IMAGENAME-$branchname"
     bld_log="${bld_log}-make_vpp_test_${target}-bld.log"
 
@@ -98,8 +98,8 @@ make_vpp_test() {
     git clean -qfdx
     description="'make -C test $target' in $(pwd) ($branch)"
     echo_log "    Starting  $description..."
-    make WS_ROOT="$DOCKER_VPP_DIR" BR="$DOCKER_VPP_DIR/build-root" \
-         TEST_DIR="$DOCKER_VPP_DIR"/test -C test "$target" 2>&1 | tee -a "$bld_log"
+    make WS_ROOT="$PROD_VPP_DIR" BR="$PROD_VPP_DIR/build-root" \
+         TEST_DIR="$PROD_VPP_DIR"/test -C test "$target" 2>&1 | tee -a "$bld_log"
     remove_pyc_files_and_pycache_dirs
     git restore .
     echo_log "    Completed $description!"
@@ -107,32 +107,19 @@ make_vpp_test() {
 
 docker_build_setup_vpp() {
     if vpp_supported_executor_class "$EXECUTOR_CLASS" ; then
-        if [ ! -d "$DOCKER_VPP_DIR" ] ; then
-            echo_log "Cloning VPP into $DOCKER_VPP_DIR..."
-            git clone -q https://gerrit.fd.io/r/vpp $DOCKER_VPP_DIR
-            if [ -d "$DOCKER_DOWNLOADS_DIR" ] ; then
-                mkdir -p "$DOCKER_VPP_DL_CACHE_DIR"
-                cp -a "$DOCKER_DOWNLOADS_DIR"/* "$DOCKER_VPP_DL_CACHE_DIR" || true
+        rm -rf "$STAGE_VPP_DL_CACHE_DIR"
+        mkdir -p "$STAGE_VPP_DL_CACHE_DIR"
+        if [ "$OS_CODENAME" = "$COVERITY_OS_CODENAME" ] && [ "$OS_ARCH" = "$COVERITY_OS_ARCH" ] ; then
+            local coverity_dir
+            coverity_dir="$(find "$STAGE_BLACK_DUCK_DIR" -mindepth 1 -maxdepth 1 \
+                -type d -name 'cov-analysis-linux*' -print -quit)"
+            if [ -z "$coverity_dir" ] || [ ! -d "$coverity_dir/bin" ] ; then
+                echo "ERROR: Invalid Coverity tools directory in $STAGE_BLACK_DUCK_DIR!" >&2
+                exit 1
             fi
+            export PROD_BLACK_DUCK_BIN="$PROD_BLACK_DUCK_DIR/$(basename "$coverity_dir")/bin"
         fi
-        if [ "$OS_ARCH" = "x86_64" ] ; then
-            local bd_tmp_dir="/tmp/${DOCKER_BLACK_DUCK_DIR##*/}"
-            if [ -d "$bd_tmp_dir" ] ; then
-                mv "$bd_tmp_dir" "$DOCKER_BUILD_DIR"
-            elif [ -f "$DOCKER_BUILD_COVERITY_TARBALL" ] ; then
-                rm -rf "$DOCKER_BLACK_DUCK_DIR"
-                mkdir -p "$DOCKER_BLACK_DUCK_DIR"
-                pushd "$DOCKER_BLACK_DUCK_DIR"
-                tar xvf "$DOCKER_BUILD_COVERITY_TARBALL"
-                popd
-            fi
-            if [ -d "$DOCKER_BLACK_DUCK_DIR" ] ; then
-                pushd "$DOCKER_BLACK_DUCK_DIR"
-                export DOCKER_BLACK_DUCK_BIN="$DOCKER_BLACK_DUCK_DIR/$(ls -d cov-analysis-linux*)/bin"
-                popd
-            fi
-        fi
-        clean_git_repo $DOCKER_VPP_DIR
+        clean_git_repo "$STAGE_VPP_DIR"
     fi
 }
 
