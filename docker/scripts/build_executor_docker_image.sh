@@ -203,9 +203,8 @@ for executor_os_name in $os_names ; do
         echo -e "$line\n"
     else
         do_docker_login
-        docker build -t "$executor_docker_image" -f "$STAGE_DOCKER_BUILD/Dockerfile" "$STAGE_DOCKER_BUILD"
+        docker build -t "$executor_docker_image" -f "$DOCKERFILE" "$STAGE_DOCKER_BUILD"
         bake_hst_images "$executor_docker_image" "$executor_os_name"
-        rm -f "$DOCKERFILE"
         gha_docker_image="${executor_docker_image/$EXECUTOR_CLASS/gha}"
         pushd "$STAGE_GHA_RUNNER_DIR"
         docker build \
@@ -214,8 +213,6 @@ for executor_os_name in $os_names ; do
           --platform linux/"$DEB_ARCH" \
           --tag "$gha_docker_image" \
           --build-arg BASE_IMAGE="$executor_docker_image" \
-          --build-arg PROD_DOCKER_BUILD="$PROD_DOCKER_BUILD" \
-          --build-arg PROD_GHA_RUNNER_DIR="$PROD_GHA_RUNNER_DIR" \
           -f "${STAGE_GHA_RUNNER_DIR}/Dockerfile" \
           "${STAGE_GHA_RUNNER_DIR}"
          popd
