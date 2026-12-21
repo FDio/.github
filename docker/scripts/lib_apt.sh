@@ -172,7 +172,7 @@ RUN wget https://releases.hashicorp.com/terraform/1.7.3/terraform_1.7.3_linux_$d
 
 # Install uv for 'make test'
 #
-RUN curl -LsSf https://astral.sh/uv/install.sh | sh
+COPY --from=ghcr.io/astral-sh/$UV_VERSION_DIGEST /uv /uvx /usr/local/bin/
 EOF
 
     generate_apt_dockerfile_install_golang
