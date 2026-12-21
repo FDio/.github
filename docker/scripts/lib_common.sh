@@ -136,14 +136,21 @@ export OS_VERSION_ID="$(grep '^VERSION_ID=' /etc/os-release | cut -d= -f2 | sed 
 export OS_CODENAME="$(grep 'VERSION_CODENAME=' /etc/os-release | cut -d= -f2)"
 export OS_NAME="${OS_ID}-${OS_VERSION_ID}"
 export OS_ARCH="$(uname -m)"
+
+# UV Container digests retrieved from https://github.com/astral-sh/uv/pkgs/container/uv
+export UV_VERSION_X68_64="uv:0.14@sha256:5e83ebcb04b0fe28e3107164df56ad3aac19530f4bc9cb95a60ab5ccf82a929e"
+export UV_VERSION_AARCH64="uv:0.14@sha256:87b9e2ccf4ce89f36c3f9496cfb3e35aebc42d7900b720a87b577fd5449ca048"
+
 case "$OS_ARCH" in
     x86_64)
         export DEB_ARCH="amd64"
         export GHA_ARCH="x64"
+        export UV_VERSION_DIGEST="$UV_VERSION_X68_64"
         ;;
     aarch64)
         export DEB_ARCH="arm64"
         export GHA_ARCH="arm64"
+        export UV_VERSION_DIGEST="$UV_VERSION_AARCH64"
         ;;
     *)
         echo "ERROR: Unsupported OS architecture '$OS_ARCH'!"
