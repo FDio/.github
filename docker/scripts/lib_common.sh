@@ -163,14 +163,11 @@ esac
 #       update_dockerhub_prod_tags.sh to avoid accidentally pushing
 #       an untested docker image into production.
 export EXECUTOR_ROLES="sandbox test"
-export EXECUTOR_DEFAULT_CLASS="builder"
-export EXECUTOR_CLASS=${EXECUTOR_CLASS:-"$EXECUTOR_DEFAULT_CLASS"}
-export EXECUTOR_CLASS_ARCH="$EXECUTOR_DEFAULT_CLASS-$OS_ARCH"
 export EXECUTOR_ARCHS="aarch64 x86_64"
-declare -A EXECUTOR_CLASS_ARCH_OS_NAMES
-EXECUTOR_CLASS_ARCH_OS_NAMES["builder-aarch64"]="ubuntu-22.04 ubuntu-24.04 ubuntu-26.04"
-EXECUTOR_CLASS_ARCH_OS_NAMES["builder-x86_64"]="debian-12 ubuntu-22.04 ubuntu-24.04 ubuntu-26.04"
-export EXECUTOR_CLASS_ARCH_OS_NAMES
+declare -A EXECUTOR_ARCH_OS_NAMES
+EXECUTOR_ARCH_OS_NAMES["aarch64"]="ubuntu-22.04 ubuntu-24.04 ubuntu-26.04"
+EXECUTOR_ARCH_OS_NAMES["x86_64"]="debian-12 ubuntu-22.04 ubuntu-24.04 ubuntu-26.04"
+export EXECUTOR_ARCH_OS_NAMES
 
 executor_verify_image() {
     local docker_image="$1"
@@ -203,26 +200,6 @@ executor_verify_role() {
     return 1
 }
 
-executor_list_classes() {
-    local set_opts="$-"
-    set +u # disable undefined variable check
-    local indent=${1:-"     "}
-    grep -q u <<< "$set_opts" && set -u # re-enable undefined variable check
-
-    for class in $EXECUTOR_CLASSES ; do
-        echo -e "${indent}$class"
-    done
-}
-
-executor_verify_class() {
-    for class in $EXECUTOR_CLASSES ; do
-        if [ "$class" = "$1" ] ; then
-            return 0
-        fi
-    done
-    return 1
-}
-
 executor_list_os_names() {
     local set_opts="$-"
     set +u # disable undefined variable check
@@ -230,14 +207,14 @@ executor_list_os_names() {
     grep -q u <<< "$set_opts" && set -u # re-enable undefined variable check
 
     echo
-    echo "Valid executor OS names for class '$EXECUTOR_CLASS':"
-    for os in ${EXECUTOR_CLASS_ARCH_OS_NAMES[$EXECUTOR_CLASS_ARCH]} ; do
+    echo "Valid executor OS names for arch ($OS_ARCH):"
+    for os in ${EXECUTOR_ARCH_OS_NAMES[$OS_ARCH]} ; do
         echo "${indent}$os"
     done | sort
 }
 
 executor_verify_os_name() {
-    for os in ${EXECUTOR_CLASS_ARCH_OS_NAMES[$EXECUTOR_CLASS_ARCH]} ; do
+    for os in ${EXECUTOR_ARCH_OS_NAMES[$OS_ARCH]} ; do
         if [ "$os" = "$1" ] ; then
             return 0
         fi
@@ -272,8 +249,10 @@ export DOCKER_GOLANG_VERSION="1.27.5"
 export DOCKER_GHA_RUNNER_VERSION="2.339.0"
 
 # Coverity OS variables
-export COVERITY_OS_CODENAME="resolute"
+export COVERITY_OS_NAME="ubuntu-26.04"
 export COVERITY_OS_ARCH="x86_64"
+export COVERITY_TOOLS_VERSION="2024.12.1"
+export COVERITY_TOOLS_IMAGE="ghcr.io/fdio/builder-ubuntu2604-coverity-tools"
 
 # Variables used in docker build environment
 set_opts="$-"

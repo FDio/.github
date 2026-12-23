@@ -37,6 +37,10 @@ cd "$STAGE_DOCKER_BUILD"
 git_clone_with_retries https://github.com/FDio/.github.git
 git_clone_with_retries https://github.com/FDio/vpp.git
 git_clone_with_retries https://github.com/FDio/csit.git
+
+# TODO: Remove coverity tools installation once
+# periodic-build-coverity-tools-image.yml is in prod
+#
 if [ "$OS_ARCH" = "x86_64" ] ; then
     if [ -n "$COVERITY_TOKEN"  ] ; then
         wget https://scan.coverity.com/download/linux64 --post-data token="$COVERITY_TOKEN" -O "$COVERITY_TARBALL"

@@ -55,7 +55,7 @@ apt_install_packages() {
 }
 
 generate_apt_dockerfile_common() {
-    local executor_class="$1"
+    local executor_os_name="$1"
     local executor_image="$2"
     local dpkg_arch="$(dpkg --print-architecture)"
 
@@ -72,9 +72,11 @@ COPY . .
 # Build Environment Variables
 ENV DEBIAN_FRONTEND="noninteractive"
 ENV FDIOTOOLS_IMAGE="$executor_image"
-ENV FDIOTOOLS_EXECUTOR_CLASS="$executor_class"
 ENV DOT_GITHUB_DIR="$PROD_DOT_GITHUB_DIR"
 ENV PATH="\$PATH:$PROD_DOT_GITHUB_DIR/docker/scripts"
+
+# Retry apt downloads to handle transient mirror failures
+RUN echo 'Acquire::Retries "3";' > /etc/apt/apt.conf.d/80-retries
 
 # Configure locales
 RUN apt-get update -qq \\
@@ -134,6 +136,7 @@ RUN apt-get update -qq \\
              libpcap-dev \\
              libxml-xpath-perl \\
              make \\
+             pkg-config \\
              python3-pip \\
              python3-venv \\
              python3-virtualenv \\
@@ -175,19 +178,31 @@ RUN wget https://releases.hashicorp.com/terraform/1.7.3/terraform_1.7.3_linux_$d
 COPY --from=ghcr.io/astral-sh/$UV_VERSION_DIGEST /uv /uvx /usr/local/bin/
 EOF
 
-    generate_apt_dockerfile_install_golang
-    if [ "$OS_CODENAME" = "$COVERITY_OS_CODENAME" ] && [ "$OS_ARCH" = "$COVERITY_OS_ARCH" ] ; then
+    if [ "$executor_os_name" = "$COVERITY_OS_NAME" ] && \
+        [ "$OS_ARCH" = "$COVERITY_OS_ARCH" ] ; then
+#   TODO: when periodic-build-coverity-tools-image.yml is operational
+#         cat <<EOF >>"$DOCKERFILE"
+
+# # Install pinned Coverity tools
+# #
+# COPY --from=$COVERITY_TOOLS_IMAGE:$COVERITY_TOOLS_VERSION $PROD_BLACK_DUCK_DIR $PROD_BLACK_DUCK_DIR
+# EOF
         generate_apt_dockerfile_setup_coverity
     fi
 
+    generate_apt_dockerfile_install_golang
     cat <<EOF >>"$DOCKERFILE"
 
-# Install packages for all project branches
+# Install vpp packages for supported branches
 #
 RUN apt-get update -qq \\
   && dbld_vpp_install_packages.sh \\
+  && rm -r /var/lib/apt/lists/*
+
+# Install csit packages for supported branches
+#
+RUN apt-get update -qq \\
   && dbld_csit_install_packages.sh \\
-  && apt-get install -y pkg-config \\
   && rm -r /var/lib/apt/lists/*
 EOF
 }
@@ -227,7 +242,7 @@ EOF
 }
 
 generate_apt_dockerfile_setup_coverity() {
-    if [ -d "${PROD_BLACK_DUCK_BIN-}" ] ; then
+    if [ -n "${PROD_BLACK_DUCK_BIN:-}" ] ; then
     cat <<EOF >>"$DOCKERFILE"
 
 # Set Coverity build tools for static analysis
@@ -241,14 +256,13 @@ EOF
     fi
 }
 
-# Generate 'builder' class apt dockerfile
+# Generate apt dockerfile
 builder_generate_apt_dockerfile() {
-    local executor_class="$1"
-    local executor_os_name="$2"
-    local executor_image="$3"
+    local executor_os_name="$1"
+    local executor_image="$2"
     local vpp_install_skip_sysctl_envvar="";
 
-    generate_apt_dockerfile_common "$executor_class" "$executor_image"
+    generate_apt_dockerfile_common "$executor_os_name" "$executor_image"
     cat <<EOF >>"$DOCKERFILE"
 
 # Install LF-IT requirements
@@ -271,10 +285,9 @@ EOF
 }
 
 generate_apt_dockerfile() {
-    local executor_class="$1"
-    local executor_os_name="$2"
-    local from_image="$3"
-    local executor_image="$4"
+    local executor_os_name="$1"
+    local from_image="$2"
+    local executor_image="$3"
     local is_dind_image="false"
 
     IFS="|" read -r from_image is_dind_image <<< "$(select_dind_image "$from_image")"
@@ -284,8 +297,8 @@ generate_apt_dockerfile() {
 *.pyc
 EOF
     cat <<EOF  >"$DOCKERFILE"
-FROM $from_image AS ${executor_class}-executor-image
-LABEL Description="FD.io CI '$executor_class' executor docker image for $executor_os_name/$OS_ARCH"
+FROM $from_image AS builder-executor-image
+LABEL Description="FD.io CI 'builder' executor docker image for $executor_os_name/$OS_ARCH"
 LABEL Vendor="fd.io"
 LABEL Version="$DOCKER_TAG"
 EOF
@@ -296,6 +309,5 @@ ENV DEBUG=
 EOF
     fi
 
-    "${executor_class}"_generate_apt_dockerfile "$executor_class" \
-        "$executor_os_name" "$executor_image"
+    builder_generate_apt_dockerfile "$executor_os_name" "$executor_image"
 }

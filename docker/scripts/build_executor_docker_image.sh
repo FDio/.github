@@ -38,10 +38,8 @@ gha_docker_image=""
 usage() {
     set +x
     echo
-    echo "Usage: $0 [-c <class>] [-p] [-r <role>] -a | <os name> [... <os name>]"
-    echo "  -a                Run all OS's supported on class $EXECUTOR_CLASS & arch $OS_ARCH"
-    echo "  -c <class>        Default is '$EXECUTOR_DEFAULT_CLASS'"
-    executor_list_classes
+    echo "Usage: $0 [-p] [-r <role>] -a | <os name> [... <os name>]"
+    echo "  -a                Run all OS's supported on arch $OS_ARCH"
     echo "  -d                Generate Dockerfile, dump it to stdout, and exit"
     echo "  -p                Push docker images to Docker Hub"
     echo "  -r <role>         Add a role based tag (e.g. sandbox-x86_64):"
@@ -53,14 +51,7 @@ usage() {
 must_be_run_as_root_or_docker_group
 while getopts ":ac:dhpr:" opt; do
     case "$opt" in
-        a)  all_os_names="1" ;;
-        c) if executor_verify_class "$OPTARG" ; then
-               EXECUTOR_CLASS="$OPTARG"
-               EXECUTOR_CLASS_ARCH="$EXECUTOR_CLASS-$OS_ARCH"
-           else
-               echo "ERROR: Invalid executor class '$OPTARG'!"
-               usage
-           fi ;;
+        a) all_os_names="1" ;;
         d) dump_dockerfile="1"; set +x ;;
         h) usage ;;
         p) push_to_docker_hub="1" ;;
@@ -81,21 +72,21 @@ done
 shift $(( $OPTIND-1 ))
 
 if [ -n "$all_os_names" ] ; then
-    os_names="${EXECUTOR_CLASS_ARCH_OS_NAMES[$EXECUTOR_CLASS_ARCH]}"
+    os_names="${EXECUTOR_ARCH_OS_NAMES[$OS_ARCH]}"
 else
     os_names="$@"
 fi
 
 # Validate arguments
 if [ -z "$os_names" ] ; then
-    echo "ERROR: Missing executor OS name(s) for class '$EXECUTOR_CLASS'!"
+    echo "ERROR: Missing executor OS name(s)!"
     usage
 fi
 for executor_os_name in $os_names ; do
     if ! executor_verify_os_name "$executor_os_name" ; then
         set_opts="$-"
         set +x # disable trace output
-        echo "ERROR: Invalid executor OS name for class '$EXECUTOR_CLASS': $executor_os_name!"
+        echo "ERROR: Invalid executor OS name: $executor_os_name!"
         executor_list_os_names
         echo
         exit 1
@@ -103,23 +94,21 @@ for executor_os_name in $os_names ; do
 done
 
 docker_build_setup_gha() {
-    if vpp_supported_executor_class ; then
-        rm -rf "$STAGE_GHA_RUNNER_DIR"
-        mkdir -p "$STAGE_GHA_RUNNER_DIR"
-        cp "$STAGE_DOT_GITHUB_GHA_RUNNER_DIR"/* "$STAGE_GHA_RUNNER_DIR"
-        pushd "$STAGE_GHA_RUNNER_DIR"
-        local gha_runner_tarball="actions-runner-linux-${GHA_ARCH}-${DOCKER_GHA_RUNNER_VERSION}.tar.gz"
-        wget -q https://github.com/actions/runner/releases/download/v${DOCKER_GHA_RUNNER_VERSION}/"$gha_runner_tarball"
-        tar xzf ./"$gha_runner_tarball"
-        rm -f "$gha_runner_tarball"
-        popd
-    fi
+    rm -rf "$STAGE_GHA_RUNNER_DIR"
+    mkdir -p "$STAGE_GHA_RUNNER_DIR"
+    cp "$STAGE_DOT_GITHUB_GHA_RUNNER_DIR"/* "$STAGE_GHA_RUNNER_DIR"
+    pushd "$STAGE_GHA_RUNNER_DIR"
+    local gha_runner_tarball="actions-runner-linux-${GHA_ARCH}-${DOCKER_GHA_RUNNER_VERSION}.tar.gz"
+    wget -q https://github.com/actions/runner/releases/download/v${DOCKER_GHA_RUNNER_VERSION}/"$gha_runner_tarball"
+    tar xzf ./"$gha_runner_tarball"
+    rm -f "$gha_runner_tarball"
+    popd
 }
 
 bake_hst_images() {
     local executor_image="$1"
     local executor_os_name="$2"
-    if [ "$EXECUTOR_CLASS" != "builder" ] || [[ "$executor_os_name" != ubuntu-* ]]; then
+    if [[ "$executor_os_name" != ubuntu-* ]]; then
         return 0
     fi
 
@@ -174,7 +163,7 @@ for executor_os_name in $os_names ; do
     # Remove '-' and '.' from executor_os_name in Docker Hub repo name
     os_name="${executor_os_name//-}"
     os_name="${os_name//.}"
-    repository="fdiotools/${EXECUTOR_CLASS}-$os_name"
+    repository="fdiotools/builder-$os_name"
     executor_docker_image="$repository:$DOCKER_TAG"
     if ! grep -q "$os_name" <<< "$executor_docker_image" ; then
         set_opts="$-"
@@ -186,11 +175,9 @@ for executor_os_name in $os_names ; do
 
     case "$executor_os_name" in
         ubuntu*)
-            generate_apt_dockerfile "$EXECUTOR_CLASS" "$executor_os_name" \
-                                    "$docker_from_image" "$executor_docker_image" ;;
+            generate_apt_dockerfile "$executor_os_name" "$docker_from_image" "$executor_docker_image" ;;
         debian*)
-            generate_apt_dockerfile "$EXECUTOR_CLASS" "$executor_os_name" \
-                                    "$docker_from_image" "$executor_docker_image" ;;
+            generate_apt_dockerfile "$executor_os_name" "$docker_from_image" "$executor_docker_image" ;;
         *)
             echo "ERROR: Don't know how to generate dockerfile for OS $executor_os_name!"
             usage ;;
@@ -198,14 +185,14 @@ for executor_os_name in $os_names ; do
 
     if [ -n "$dump_dockerfile" ] ; then
         line="==========================================================================="
-        echo -e "\nDockerfile for '$EXECUTOR_CLASS' executor docker image on OS '$executor_os_name':\n$line"
+        echo -e "\nDockerfile executor docker image on OS '$executor_os_name':\n$line"
         cat "$DOCKERFILE"
         echo -e "$line\n"
     else
         do_docker_login
         docker build -t "$executor_docker_image" -f "$DOCKERFILE" "$STAGE_DOCKER_BUILD"
         bake_hst_images "$executor_docker_image" "$executor_os_name"
-        gha_docker_image="${executor_docker_image/$EXECUTOR_CLASS/gha}"
+        gha_docker_image="${executor_docker_image/builder/gha}"
         pushd "$STAGE_GHA_RUNNER_DIR"
         docker build \
           --load \
@@ -218,7 +205,7 @@ for executor_os_name in $os_names ; do
          popd
         docker rmi -f "$executor_docker_image"
         if [ -n "$ci_tag" ] ; then
-            gha_ci_image="${repository/$EXECUTOR_CLASS/gha}:$ci_tag"
+            gha_ci_image="${repository/builder/gha}:$ci_tag"
             echo -e "\nAdding docker tag $gha_ci_image to $gha_docker_image"
             docker tag "$gha_docker_image" "$gha_ci_image"
         fi

@@ -22,10 +22,7 @@ must_be_run_in_docker_build
 
 echo_log
 
-if ! csit_supported_executor_class "$FDIOTOOLS_EXECUTOR_CLASS" ; then
-    echo_log "CSIT is not supported on executor class '$FDIOTOOLS_EXECUTOR_CLASS'. Skipping $(basename $0)..."
-    exit 0
-elif ! csit_supported_os "$OS_NAME" ; then
+if ! csit_supported_os "$OS_NAME" ; then
     echo_log "CSIT is not supported on OS '$OS_NAME'. Skipping $(basename $0)..."
     exit 0
 else

@@ -23,15 +23,6 @@ alias lib_vpp_imported=true
 export DOT_GITHUB_DOCKER_SCRIPTS=${DOT_GITHUB_DOCKER_SCRIPTS:-"$(dirname "${BASH_SOURCE[0]}")"}
 . "$DOT_GITHUB_DOCKER_SCRIPTS"/lib_common.sh
 
-
-VPP_SUPPORTED_EXECUTOR_CLASSES="builder"
-vpp_supported_executor_class() {
-    if ! grep -q "${1:-}" <<< "$VPP_SUPPORTED_EXECUTOR_CLASSES"; then
-        return 1
-    fi
-    return 0
-}
-
 make_vpp_hst() {
     local target=$1
     local branch=${2:-"master"}
@@ -106,21 +97,12 @@ make_vpp_test() {
 }
 
 docker_build_setup_vpp() {
-    if vpp_supported_executor_class "$EXECUTOR_CLASS" ; then
-        rm -rf "$STAGE_VPP_DL_CACHE_DIR"
-        mkdir -p "$STAGE_VPP_DL_CACHE_DIR"
-        if [ "$OS_CODENAME" = "$COVERITY_OS_CODENAME" ] && [ "$OS_ARCH" = "$COVERITY_OS_ARCH" ] ; then
-            local coverity_dir
-            coverity_dir="$(find "$STAGE_BLACK_DUCK_DIR" -mindepth 1 -maxdepth 1 \
-                -type d -name 'cov-analysis-linux*' -print -quit)"
-            if [ -z "$coverity_dir" ] || [ ! -d "$coverity_dir/bin" ] ; then
-                echo "ERROR: Invalid Coverity tools directory in $STAGE_BLACK_DUCK_DIR!" >&2
-                exit 1
-            fi
-            export PROD_BLACK_DUCK_BIN="$PROD_BLACK_DUCK_DIR/$(basename "$coverity_dir")/bin"
-        fi
-        clean_git_repo "$STAGE_VPP_DIR"
+    rm -rf "$STAGE_VPP_DL_CACHE_DIR"
+    mkdir -p "$STAGE_VPP_DL_CACHE_DIR"
+    if [ "$OS_ARCH" = "$COVERITY_OS_ARCH" ] ; then
+        export PROD_BLACK_DUCK_BIN="$PROD_BLACK_DUCK_DIR/cov-analysis-linux64-$COVERITY_TOOLS_VERSION/bin"
     fi
+    clean_git_repo "$STAGE_VPP_DIR"
 }
 
 # Branches must be listed in chronological order -- oldest stable branch

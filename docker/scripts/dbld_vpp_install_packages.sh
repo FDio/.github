@@ -22,12 +22,7 @@ export DOT_GITHUB_DOCKER_SCRIPTS=${DOT_GITHUB_DOCKER_SCRIPTS:-"$(dirname "${BASH
 must_be_run_in_docker_build
 
 echo_log
-if ! vpp_supported_executor_class "$FDIOTOOLS_EXECUTOR_CLASS" ; then
-    echo_log "VPP is not supported on executor class '$FDIOTOOLS_EXECUTOR_CLASS'. Skipping $(basename "$0")..."
-    exit 0
-else
-    echo_log "Starting  $(basename "$0")"
-fi
+echo_log "Starting  $(basename "$0")"
 
 do_git_config vpp
 for branch in ${VPP_BRANCHES[$OS_NAME]} ; do
