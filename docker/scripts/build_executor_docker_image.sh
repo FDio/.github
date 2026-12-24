@@ -26,6 +26,9 @@ export DOT_GITHUB_DOCKER_SCRIPTS=${DOT_GITHUB_DOCKER_SCRIPTS:-"$(dirname $BASH_S
 . "$DOT_GITHUB_DOCKER_SCRIPTS/lib_csit.sh"
 . "$DOT_GITHUB_DOCKER_SCRIPTS/lib_apt.sh"
 
+BUILD_LOG_DIR="${LOG_DIR:-/tmp}"
+mkdir -p "$BUILD_LOG_DIR"
+
 all_os_names=""
 ci_tag=""
 gha_ci_image=""
@@ -46,6 +49,36 @@ usage() {
     executor_list_roles
     executor_list_os_names
     exit 1
+}
+
+run_logged_command() {
+    local description="$1"
+    local output_log="$2"
+    local start_time="$SECONDS"
+    local command_pid
+    local command_status
+    shift 2
+
+    : > "$output_log"
+    set +x
+    echo "Starting $description; detailed output: $output_log"
+    "$@" > "$output_log" 2>&1 &
+    command_pid=$!
+
+    while kill -0 "$command_pid" 2>/dev/null; do
+        sleep 60
+        if kill -0 "$command_pid" 2>/dev/null; then
+            echo "Still running $description ($((SECONDS - start_time))s elapsed)"
+        fi
+    done
+    set -x
+    if wait "$command_pid"; then
+        echo "Completed $description ($((SECONDS - start_time))s); detailed output: $output_log"
+    else
+        command_status=$?
+        echo "ERROR: $description failed with exit code $command_status; detailed output: $output_log" >&2
+        return "$command_status"
+    fi
 }
 
 must_be_run_as_root_or_docker_group
@@ -115,7 +148,10 @@ bake_hst_images() {
     local bundle_dir
     bundle_dir=$(mktemp -d /tmp/hst-bundle.XXXXXX)
     local bake_container="hst-bake-${executor_os_name//./-}-${DOCKER_DATE}-$$"
-    if ! docker run --name "$bake_container" \
+    if ! run_logged_command \
+        "Baking HST images for $executor_os_name" \
+        "$BUILD_LOG_DIR/${DOCKER_DATE}-${executor_os_name}-${OS_ARCH}-hst-bake.log" \
+        docker run --name "$bake_container" \
         --privileged \
         --env HTTP_PROXY --env HTTPS_PROXY --env NO_PROXY \
         --env http_proxy --env https_proxy --env no_proxy \
@@ -147,7 +183,10 @@ COPY *.tar.gz /opt/hst-images/
 COPY cache-mounts/ /opt/hst-cache-mounts/
 COPY docker_cache/ $PROD_DOCKER_BUILD/docker_cache/
 EOF
-    if ! docker build --tag "$executor_image" "$bundle_dir"; then
+    if ! run_logged_command \
+        "Assembling HST cache image for $executor_os_name" \
+        "$BUILD_LOG_DIR/${DOCKER_DATE}-${executor_os_name}-${OS_ARCH}-hst-cache-image.log" \
+        docker build --tag "$executor_image" "$bundle_dir"; then
         rm -rf "$bundle_dir"
         return 1
     fi
@@ -190,18 +229,24 @@ for executor_os_name in $os_names ; do
         echo -e "$line\n"
     else
         do_docker_login
-        docker build -t "$executor_docker_image" -f "$DOCKERFILE" "$STAGE_DOCKER_BUILD"
+        run_logged_command \
+            "Building executor image for $executor_os_name/$OS_ARCH" \
+            "$BUILD_LOG_DIR/${DOCKER_DATE}-${executor_os_name}-${OS_ARCH}-builder-image.log" \
+            docker build -t "$executor_docker_image" -f "$DOCKERFILE" "$STAGE_DOCKER_BUILD"
         bake_hst_images "$executor_docker_image" "$executor_os_name"
         gha_docker_image="${executor_docker_image/builder/gha}"
         pushd "$STAGE_GHA_RUNNER_DIR"
-        docker build \
-          --load \
-          --no-cache \
-          --platform linux/"$DEB_ARCH" \
-          --tag "$gha_docker_image" \
-          --build-arg BASE_IMAGE="$executor_docker_image" \
-          -f "${STAGE_GHA_RUNNER_DIR}/Dockerfile" \
-          "${STAGE_GHA_RUNNER_DIR}"
+        run_logged_command \
+            "Building GHA runner image for $executor_os_name/$OS_ARCH" \
+            "$BUILD_LOG_DIR/${DOCKER_DATE}-${executor_os_name}-${OS_ARCH}-gha-image.log" \
+            docker build \
+            --load \
+            --no-cache \
+            --platform linux/"$DEB_ARCH" \
+            --tag "$gha_docker_image" \
+            --build-arg BASE_IMAGE="$executor_docker_image" \
+            -f "${STAGE_GHA_RUNNER_DIR}/Dockerfile" \
+            "${STAGE_GHA_RUNNER_DIR}"
          popd
         docker rmi -f "$executor_docker_image"
         if [ -n "$ci_tag" ] ; then
@@ -211,12 +256,16 @@ for executor_os_name in $os_names ; do
         fi
         if [ -n "$push_to_docker_hub" ] ; then
             if [ -n "$gha_docker_image" ] ; then
-                echo -e "\nPushing gha docker image '$gha_docker_image' to Docker Hub..."
-                docker push "$gha_docker_image"
+                run_logged_command \
+                    "Pushing dated GHA image $gha_docker_image to Docker Hub" \
+                    "$BUILD_LOG_DIR/${DOCKER_DATE}-${executor_os_name}-${OS_ARCH}-push-gha-version.log" \
+                    docker push "$gha_docker_image"
             fi
             if [ -n "$gha_ci_image" ] ; then
-                echo -e "\nPushing gha ci image tag '$gha_ci_image' to Docker Hub..."
-                docker push "$gha_ci_image"
+                run_logged_command \
+                    "Pushing GHA role tag $gha_ci_image to Docker Hub" \
+                    "$BUILD_LOG_DIR/${DOCKER_DATE}-${executor_os_name}-${OS_ARCH}-push-gha-role.log" \
+                    docker push "$gha_ci_image"
             fi
         fi
     fi
