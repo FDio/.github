@@ -152,7 +152,30 @@ csit_pip_cache() {
 
         # Activate / install CSIT python virtualenv ($CSIT_DIR/requirements.txt)
         source "$csit_bash_function_dir"/common.sh
-        activate_virtualenv "${CSIT_DIR}" "${CSIT_DIR}"/requirements.txt 2>&1 | tee -a "$bld_log"
+        local scipy_requirement
+        scipy_requirement="$(
+            sed -nE 's/^[[:space:]]*(scipy==[^[:space:]#]+).*/\1/ip' \
+                "$CSIT_DIR/requirements.txt"
+        )"
+        # build scipy separately with -j1 to prevent OOM in activate_virtualenv
+        if [ -n "$scipy_requirement" ]; then
+            local scipy_build_dir
+            local scipy_wheel_status
+            scipy_build_dir="$(mktemp -d /tmp/csit-scipy-wheel.XXXXXX)"
+            if PIP_CONFIG_SETTINGS="compile-args=-j1" \
+                python3 -m pip install --no-deps --target "$scipy_build_dir" \
+                "$scipy_requirement" 2>&1 | tee -a "$bld_log"; then
+                rm -rf -- "$scipy_build_dir"
+                PIP_ONLY_BINARY=scipy \
+                    activate_virtualenv "${CSIT_DIR}" "${CSIT_DIR}"/requirements.txt 2>&1 | tee -a "$bld_log"
+            else
+                scipy_wheel_status=$?
+                rm -rf -- "$scipy_build_dir"
+                return "$scipy_wheel_status"
+            fi
+        else
+            activate_virtualenv "${CSIT_DIR}" "${CSIT_DIR}"/requirements.txt 2>&1 | tee -a "$bld_log"
+        fi
 
         # Install tox python requirements
         activate_virtualenv "${CSIT_DIR}" "${CSIT_DIR}"/tox-requirements.txt 2>&1 | tee -a "$bld_log"
