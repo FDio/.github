@@ -168,7 +168,7 @@ csit_pip_cache() {
             local scipy_build_status
             scipy_build_dir="$(mktemp -d /tmp/csit-scipy-build.XXXXXX)"
             if PIP_CONFIG_SETTINGS="compile-args=-j1" \
-                python3 -m pip build --no-deps --build-dir "$scipy_build_dir" \
+                python3 -m pip wheel --no-deps --wheel-dir "$scipy_build_dir" \
                 "$scipy_requirement" 2>&1 | tee -a "$bld_log"; then
                 if PIP_FIND_LINKS="$scipy_build_dir" PIP_ONLY_BINARY=scipy \
                     activate_virtualenv "${CSIT_DIR}" "${CSIT_DIR}"/requirements.txt 2>&1 | tee -a "$bld_log"; then
