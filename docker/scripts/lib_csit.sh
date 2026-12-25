@@ -129,6 +129,11 @@ csit_install_hugo() {
 
 csit_pip_cache() {
     local branch="$1"
+    if [ "${OS_ARCH:-}" = "aarch64" ]; then
+        echo_log "Skipping CSIT Python package caching on aarch64."
+        return 0
+    fi
+
     # ensure PS1 is defined (used by virtualenv activate script)
     PS1=${PS1:-"#"}
     CSIT_DIR="$PROD_CSIT_DIR"
@@ -157,21 +162,26 @@ csit_pip_cache() {
             sed -nE 's/^[[:space:]]*(scipy==[^[:space:]#]+).*/\1/ip' \
                 "$CSIT_DIR/requirements.txt"
         )"
-        # build scipy separately with -j1 to prevent OOM in activate_virtualenv
+        # Build SciPy serially, then expose its wheel to the CSIT requirements install.
         if [ -n "$scipy_requirement" ]; then
             local scipy_build_dir
-            local scipy_wheel_status
-            scipy_build_dir="$(mktemp -d /tmp/csit-scipy-wheel.XXXXXX)"
+            local scipy_build_status
+            scipy_build_dir="$(mktemp -d /tmp/csit-scipy-build.XXXXXX)"
             if PIP_CONFIG_SETTINGS="compile-args=-j1" \
-                python3 -m pip install --no-deps --target "$scipy_build_dir" \
+                python3 -m pip build --no-deps --build-dir "$scipy_build_dir" \
                 "$scipy_requirement" 2>&1 | tee -a "$bld_log"; then
-                rm -rf -- "$scipy_build_dir"
-                PIP_ONLY_BINARY=scipy \
-                    activate_virtualenv "${CSIT_DIR}" "${CSIT_DIR}"/requirements.txt 2>&1 | tee -a "$bld_log"
+                if PIP_FIND_LINKS="$scipy_build_dir" PIP_ONLY_BINARY=scipy \
+                    activate_virtualenv "${CSIT_DIR}" "${CSIT_DIR}"/requirements.txt 2>&1 | tee -a "$bld_log"; then
+                    rm -rf -- "$scipy_build_dir"
+                else
+                    scipy_build_status=$?
+                    rm -rf -- "$scipy_build_dir"
+                    return "$scipy_build_status"
+                fi
             else
-                scipy_wheel_status=$?
+                scipy_build_status=$?
                 rm -rf -- "$scipy_build_dir"
-                return "$scipy_wheel_status"
+                return "$scipy_build_status"
             fi
         else
             activate_virtualenv "${CSIT_DIR}" "${CSIT_DIR}"/requirements.txt 2>&1 | tee -a "$bld_log"
