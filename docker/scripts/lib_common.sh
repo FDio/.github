@@ -160,7 +160,7 @@ esac
 
 # Executor attribute variables
 # Note: the role 'prod' is only applied and uploaded using the script
-#       update_dockerhub_prod_tags.sh to avoid accidentally pushing
+#       update_container_registry_tags.sh to avoid accidentally pushing
 #       an untested docker image into production.
 export EXECUTOR_ROLES="sandbox test"
 export EXECUTOR_ARCHS="aarch64 x86_64"

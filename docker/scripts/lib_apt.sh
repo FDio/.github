@@ -104,6 +104,7 @@ ENV LANG="en_US.UTF-8" LANGUAGE="en_US" LC_ALL="en_US.UTF-8"
 #        libopenblas-dev  for python numpy/scipy (CSIT/aarch64)
 #        libpcap-dev      for python pypcap install (CSIT)
 #        sshpass          for CSIT jobs
+#        skopeo           for executor image tag management
 #
 RUN apt-get update -qq \\
   && apt-get install -y \\
@@ -142,6 +143,7 @@ RUN apt-get update -qq \\
              python3-virtualenv \\
              rsync \\
              ruby-dev \\
+             skopeo \\
              software-properties-common \\
              sshpass \\
              sysstat \\
