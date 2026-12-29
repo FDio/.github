@@ -34,9 +34,9 @@ rm -rf "$STAGE_DOCKER_BUILD"
 mkdir -p "$STAGE_DOCKER_BUILD"
 chmod 777 "$STAGE_DOCKER_BUILD"
 cd "$STAGE_DOCKER_BUILD"
-git_clone_with_retries https://github.com/FDio/.github.git
-git_clone_with_retries https://github.com/FDio/vpp.git
-git_clone_with_retries https://github.com/FDio/csit.git
+git_clone_with_retries https://gerrit.fd.io/r/.github.git
+git_clone_with_retries https://gerrit.fd.io/r/vpp.git
+git_clone_with_retries https://gerrit.fd.io/r/csit.git
 
 # TODO: Remove coverity tools installation once
 # periodic-build-coverity-tools-image.yml is in prod
