@@ -205,9 +205,11 @@ for executor_os_name in $os_names ; do
         fi
         if [ -n "$push_to_docker_hub" ] ; then
             if [ -n "$gha_docker_image" ] ; then
+                echo "Pushing Docker Hub image '$gha_docker_image'"
                 docker push "$gha_docker_image"
             fi
             if [ -n "$gha_ci_image" ] ; then
+                echo "Pushing Docker Hub image '$gha_ci_image'"
                 docker push "$gha_ci_image"
             fi
         fi

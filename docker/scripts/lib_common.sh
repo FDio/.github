@@ -102,8 +102,17 @@ do_git_branch() {
 
 do_docker_login() {
     local docker_login_script="/scratch/nomad/.docker-ro/dlogin.sh"
-    if [ -x "$docker_login_script" ] ; then
-        $docker_login_script
+    if [ ! -e "$docker_login_script" ] ; then
+        echo "WARNING: Docker login script '$docker_login_script' does not exist!" >&2
+        return 1
+    fi
+    if [ ! -x "$docker_login_script" ] ; then
+        echo "WARNING: Docker login script '$docker_login_script' is not executable!" >&2
+        return 1
+    fi
+    if ! "$docker_login_script" ; then
+        echo "WARNING: Docker login script '$docker_login_script' returned a failure!" >&2
+        return 1
     fi
 }
 
