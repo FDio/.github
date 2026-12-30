@@ -1,5 +1,8 @@
 #! /usr/bin/bash
 
+# SPDX-FileCopyrightText: 2026 Rubicon Communications, LLC (Netgate).
+# SPDX-License-Identifier: Apache-2.0
+#
 # Note: changes to here must be manually kept in sync with the workflow file,
 # github.com/fdio/vpp/.github/workflows/periodic-build-docker-executor-image.yml,
 # which is used to create the same docker-build.stage directory use in CI builds

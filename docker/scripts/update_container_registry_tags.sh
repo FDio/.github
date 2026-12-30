@@ -1,21 +1,14 @@
 #! /bin/bash
 
-# Copyright (c) 2022 Cisco and/or its affiliates.
-# Licensed under the Apache License, Version 2.0 (the "License");
-# you may not use this file except in compliance with the License.
-# You may obtain a copy of the License at:
-#
-#     http://www.apache.org/licenses/LICENSE-2.0
-#
-# Unless required by applicable law or agreed to in writing, software
-# distributed under the License is distributed on an "AS IS" BASIS,
-# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-# See the License for the specific language governing permissions and
-# limitations under the License.
+# SPDX-FileCopyrightText: 2026 Rubicon Communications, LLC (Netgate).
+# SPDX-FileCopyrightText: 2022 Cisco and/or its affiliates.
+# SPDX-License-Identifier: Apache-2.0
 
 set -euo pipefail
 
-logname="/tmp/$(basename "$0").$(date -u +%Y_%m_%d_%H%M%S).log"
+log_dir="${LOG_DIR:-/tmp}"
+mkdir -p -- "$log_dir"
+logname="$log_dir/$(basename "$0").$(date -u +%Y_%m_%d_%H%M%S).log"
 echo -e "\n*** Logging output to $logname ***\n"
 exec > >(tee -a "$logname") 2>&1
 
@@ -35,6 +28,10 @@ image_tags=""
 digest_prod=""
 digest_prev=""
 digest_new=""
+registry_tags_json=""
+registry_tags_repo=""
+restore_prev_tag=""
+restore_prod_tag=""
 
 usage() {
     local script
@@ -43,12 +40,15 @@ usage() {
     echo "Usage: $script i[nspect] <repo>"
     echo "       $script m[ove] <repo> <prod tag> <date tag>"
     echo "       $script p[romote] <repo> <date tag>"
+    echo "       $script r[evert] <repo>"
     echo
     echo "  inspect: lists all matching registry tags and their digests"
-    echo "     move: updates one production tag (either 'prod-<arch>' or"
-    echo "           'prod-prev-<arch>') to a '<date tag>-<arch>'"
+    echo "     move: updates one production tag (either 'prod-<arch>',"
+    echo "           'prod-prev-<arch>' or 'revert-prev-<arch>') to a"
+    echo "           '<date tag>-<arch>'"
     echo "  promote: moves the repository 'prod-<arch>' tag to 'prod-prev-<arch>'"
     echo "           and moves the 'prod-<arch>' tag to '<date tag>-<arch>'"
+    echo "   revert: restores production tag using the 'revert-prev-<arch>' tags"
     echo
     exit 1
 }
@@ -91,6 +91,9 @@ parse_production_image_name() {
     tag="${image_repo##*:}"
     image_repo="${image_repo%%:*}"
     case "$tag" in
+        revert-prev-*)
+            image_arch="${tag#revert-prev-}"
+            ;;
         prod-prev-*)
             image_arch="${tag#prod-prev-}"
             ;;
@@ -98,7 +101,7 @@ parse_production_image_name() {
             image_arch="${tag#prod-}"
             ;;
         *)
-            echo "ERROR: Move source must use a 'prod' or 'prod-prev' tag!"
+            echo "ERROR: Move target must use a production or 'revert-prev' tag!"
             usage
             ;;
     esac
@@ -141,55 +144,68 @@ verify_image_name() {
     fi
 }
 
-skopeo_image() {
-    echo "docker://docker.io/$1"
-}
-
 docker_image() {
     echo "docker.io/$1"
+}
+
+load_registry_tags() {
+    local response
+    local next
+    local page
+    local repository
+    local previous_next
+
+    repository="$image_user/$image_repo"
+    if [ "$registry_tags_repo" = "$repository" ]; then
+        return 0
+    fi
+    registry_tags_json="[]"
+    # Use dockerhub http api to prevent utilizing features counted against 'docker use quota'
+    next="https://hub.docker.com/v2/namespaces/$image_user/repositories/$image_repo/tags?page_size=100"
+    previous_next=""
+    while [ -n "$next" ]; do
+        if [ "$next" = "$previous_next" ]; then
+            echo "ERROR: Docker Hub returned a repeated pagination URL for '$repository'!" >&2
+            return 1
+        fi
+        previous_next="$next"
+        if ! response="$(curl --fail --silent --show-error --location \
+            --connect-timeout 10 --max-time 60 "$next")"; then
+            echo "ERROR: Unable to retrieve tags for '$repository'!" >&2
+            return 1
+        fi
+        if ! page="$(printf '%s' "$response" | jq -c '.results')"; then
+            echo "ERROR: Unable to parse tags for '$repository'!" >&2
+            return 1
+        fi
+        registry_tags_json="$(jq -n -c --argjson existing "$registry_tags_json" \
+            --argjson page "$page" '$existing + $page')"
+        next="$(printf '%s' "$response" | jq -r '.next // empty')"
+    done
+    registry_tags_repo="$repository"
 }
 
 get_digest() {
     local image="$1"
     local digest
-    local image_arch_name="${image##*-}"
-    local override_arch
+    local tag="${image##*:}"
 
-    case "$image_arch_name" in
-        x86_64)
-            override_arch="amd64"
-            ;;
-        aarch64)
-            override_arch="arm64"
-            ;;
-        *)
-            echo "ERROR: Unable to determine architecture for image '$image'!" >&2
-            return 1
-            ;;
-    esac
-    if ! digest="$(skopeo inspect --format '{{.Digest}}' \
-        --override-os linux --override-arch "$override_arch" \
-        "$(skopeo_image "$image")")"; then
-        echo "ERROR: Unable to inspect image '$image'!" >&2
+    load_registry_tags || return 1
+    digest="$(printf '%s' "$registry_tags_json" |
+        jq -r --arg tag "$tag" '.[] | select(.name == $tag) | .digest' |
+        head -n 1)"
+    if [ -z "$digest" ] || [ "$digest" = "null" ]; then
+        echo "ERROR: Unable to find digest for image '$image'!" >&2
         return 1
     fi
     printf '%s' "$digest"
 }
 
 get_registry_tags() {
-    local repository
-    local tags_json
     local tags
 
-    repository="$(skopeo_image "$image_user/$image_repo")"
-    if ! tags_json="$(skopeo list-tags "$repository")"; then
-        echo "ERROR: Unable to list tags for '$image_user/$image_repo'!" >&2
-        return 1
-    fi
-    if ! tags="$(printf '%s' "$tags_json" | jq -r '.Tags[]')"; then
-        echo "ERROR: Unable to parse tags for '$image_user/$image_repo'!" >&2
-        return 1
-    fi
+    load_registry_tags || return 1
+    tags="$(printf '%s' "$registry_tags_json" | jq -r '.[].name')"
     if [ -n "$image_arch" ]; then
         printf '%s\n' "$tags" |
             grep -E "(^|-)$image_arch$" |
@@ -200,6 +216,23 @@ get_registry_tags() {
             grep -v '^prod-curr-' |
             sort -r || true
     fi
+}
+
+find_date_tag_for_digest() {
+    local digest="$1"
+    local date_tag
+    local date_pattern="^[0-9]{4}_[0-9]{2}_[0-9]{2}_[0-9]{6}(_UTC)?-${image_arch}$"
+
+    load_registry_tags || return 1
+    date_tag="$(printf '%s' "$registry_tags_json" |
+        jq -r --arg digest "$digest" --arg pattern "$date_pattern" \
+        '.[] | select(.digest == $digest and (.name | test($pattern))) | .name' |
+        sort -r | head -n 1)"
+    if [ -z "$date_tag" ]; then
+        echo "ERROR: Unable to find a date tag for digest '$digest'!" >&2
+        return 1
+    fi
+    printf '%s' "$date_tag"
 }
 
 print_image_tags() {
@@ -244,7 +277,7 @@ print_image_tags() {
         all_tags+=("$tag")
     done <<< "$tags"
 
-    for primary_role in sandbox prod prod-prev; do
+    for primary_role in sandbox prod prod-prev revert-prev; do
         for arch in $EXECUTOR_ARCHS; do
             primary_tag="$primary_role-$arch"
             if [ -n "${tag_ids[$primary_tag]+x}" ]; then
@@ -309,19 +342,55 @@ run_imagetools_create() {
     local destination="$1"
     local source="$2"
 
-    echo ">>> docker buildx imagetools create --prefer-index=false --tag $destination $source"
+    echo "Update registry tag: 'docker buildx imagetools create --prefer-index=false --tag $destination $source'"
     if ! docker buildx imagetools create --prefer-index=false \
         --tag "$destination" "$source"; then
         echo "ERROR: Unable to update registry tag '$destination'!"
         exit 1
     fi
+    registry_tags_repo=""
+}
+
+delete_registry_tag() {
+    local image="$1"
+    local image_path="${image#*/}"
+    local namespace="${image%%/*}"
+    local repository="${image_path%%:*}"
+    local tag="${image_path##*:}"
+    local docker_config="${DOCKER_CONFIG:-$HOME/.docker}/config.json"
+    local encoded_auth
+    local credentials
+
+    encoded_auth="$(jq -r '
+        .auths // {} | to_entries[] |
+        select(.key | test("docker\\.io")) |
+        .value.auth // empty
+    ' "$docker_config" 2>/dev/null | head -n 1)"
+    if [ -z "$encoded_auth" ]; then
+        echo "ERROR: Docker Hub credentials not found in '$docker_config'!"
+        exit 1
+    fi
+    if ! credentials="$(printf '%s' "$encoded_auth" | base64 --decode)"; then
+        echo "ERROR: Unable to decode Docker Hub credentials!"
+        exit 1
+    fi
+
+    # Use dockerhub http api to prevent utilizing features counted against 'docker use quota'
+    echo "Delete registry tag: '$image'"
+    if ! curl --fail --silent --show-error --location --request DELETE \
+        --user "$credentials" \
+        "https://hub.docker.com/v2/namespaces/$namespace/repositories/$repository/tags/$tag"; then
+        echo "ERROR: Unable to delete registry tag '$image'!"
+        exit 1
+    fi
+    registry_tags_repo=""
 }
 
 echo_restore_cmd() {
     echo -e "\n$long_bar\n"
     echo "To restore tags to their original state, issue the following command:"
     echo
-    echo "sudo $0 promote $image_name_prev $image_name_prod"
+    echo "sudo $0 revert $image_user/$image_repo"
     echo -e "\n$long_bar\n"
 }
 
@@ -339,10 +408,33 @@ confirm() {
     done
 }
 
+login_to_dockerhub() {
+    local username="${DOCKERHUB_USERNAME:-}"
+    local token="${DOCKERHUB_TOKEN:-}"
+
+    if [ -n "$username" ] || [ -n "$token" ]; then
+        if [ -z "$username" ] || [ -z "$token" ]; then
+            echo "ERROR: DOCKERHUB_USERNAME and DOCKERHUB_TOKEN must be set together!"
+            exit 1
+        fi
+        if ! printf '%s' "$token" |
+            docker login docker.io --username "$username" --password-stdin; then
+            echo "ERROR: Docker Hub login failed!"
+            exit 1
+        fi
+        unset token
+        return 0
+    fi
+
+    do_docker_login
+}
+
 promote_new_image() {
     require_image "$image_name_new"
     require_image "$image_name_prod"
     require_image "$image_name_prev"
+    restore_prod_tag="$(find_date_tag_for_digest "$(get_digest "$image_name_prod")")"
+    restore_prev_tag="$(find_date_tag_for_digest "$(get_digest "$image_name_prev")")"
     print_image_tags "Current"
     confirm "Promote '$image_name_new' in '$image_user/$image_repo'"
 
@@ -350,8 +442,62 @@ promote_new_image() {
                           "$(docker_image "$image_name_prod")"
     run_imagetools_create "$(docker_image "$image_name_prod")" \
                           "$(docker_image "$image_name_new")"
+    run_imagetools_create \
+        "$(docker_image "$image_user/$image_repo:revert-prev-$image_arch")" \
+        "$(docker_image "$image_user/$image_repo:$restore_prev_tag")"
     print_image_tags "Updated"
     echo_restore_cmd
+}
+
+revert_repository() {
+    local repository="$1"
+    local arch
+    local revert_tag
+    local prod_prev_digest
+    local revert_digest
+    local prod_date_tag
+    local prev_date_tag
+    local -a revert_arches=()
+    local -A prod_date_tags=()
+    local -A prev_date_tags=()
+
+    parse_repository_name "$repository"
+    load_registry_tags || exit 1
+    for arch in $EXECUTOR_ARCHS; do
+        image_arch="$arch"
+        image_name_prod="$image_user/$image_repo:prod-$arch"
+        image_name_prev="$image_user/$image_repo:prod-prev-$arch"
+        revert_tag="$image_user/$image_repo:revert-prev-$arch"
+        if ! revert_digest="$(get_digest "$revert_tag")"; then
+            echo "ERROR: Required tag '$revert_tag' was not found!"
+            usage
+        fi
+        if ! prod_prev_digest="$(get_digest "$image_name_prev")"; then
+            echo "ERROR: Required tag '$image_name_prev' was not found!"
+            usage
+        fi
+        prod_date_tag="$(find_date_tag_for_digest "$prod_prev_digest")"
+        prev_date_tag="$(find_date_tag_for_digest "$revert_digest")"
+        revert_arches+=("$arch")
+        prod_date_tags["$arch"]="$prod_date_tag"
+        prev_date_tags["$arch"]="$prev_date_tag"
+    done
+
+    image_arch=""
+    print_image_tags "Current"
+    confirm "Revert '$repository'"
+
+    for arch in "${revert_arches[@]}"; do
+        run_imagetools_create \
+            "$(docker_image "$image_user/$image_repo:prod-$arch")" \
+            "$(docker_image "$image_user/$image_repo:${prod_date_tags[$arch]}")"
+        run_imagetools_create \
+            "$(docker_image "$image_user/$image_repo:prod-prev-$arch")" \
+            "$(docker_image "$image_user/$image_repo:${prev_date_tags[$arch]}")"
+        delete_registry_tag "$image_user/$image_repo:revert-prev-$arch"
+    done
+
+    print_image_tags "Updated"
 }
 
 move_image_tag() {
@@ -362,6 +508,7 @@ move_image_tag() {
     local date_name
     local date_arch
     local date_digest
+    local target_exists=0
 
     date_tag="$move_date_tag"
     date_repo="${date_tag#*/}"
@@ -381,12 +528,17 @@ move_image_tag() {
         usage
     fi
     production_tag="$move_production_tag"
-    require_image "$production_tag"
     require_image "$date_tag"
+    if [[ "$production_tag" == *:revert-prev-* ]]; then
+        if ! production_digest="$(get_digest "$production_tag" 2>/dev/null)"; then
+            target_exists=1
+        fi
+    else
+        require_image "$production_tag"
+    fi
     print_image_tags "Current"
-    production_digest="$(get_digest "$production_tag")"
     date_digest="$(get_digest "$date_tag")"
-    if [ "$production_digest" = "$date_digest" ]; then
+    if [ "$target_exists" -eq 0 ] && [ "$production_digest" = "$date_digest" ]; then
         echo "Production tag '$production_tag' and "
         echo "date tag '$date_tag' already have the same ID"
         return 0
@@ -410,6 +562,10 @@ case "$1" in
         action="promote"
         [ "$#" -eq 3 ] || usage
         ;;
+    r|revert)
+        action="revert"
+        [ "$#" -eq 2 ] || usage
+        ;;
     m|move)
         action="move"
         [ "$#" -eq 4 ] || usage
@@ -425,11 +581,18 @@ case "$1" in
 esac
 shift
 
-do_docker_login
+if [ "$action" != "inspect" ]; then
+    login_to_dockerhub
+fi
 
 if [ "$action" = "inspect" ]; then
     parse_repository_name "$1"
     print_image_tags ""
+    exit 0
+fi
+
+if [ "$action" = "revert" ]; then
+    revert_repository "$1"
     exit 0
 fi
 
