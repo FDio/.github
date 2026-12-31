@@ -350,70 +350,6 @@ run_imagetools_create() {
     registry_tags_repo=""
 }
 
-delete_registry_tag() {
-    local image="$1"
-    local image_path="${image#*/}"
-    local namespace="${image%%/*}"
-    local repository="${image_path%%:*}"
-    local tag="${image_path##*:}"
-    local docker_config="${DOCKER_CONFIG:-$HOME/.docker}/config.json"
-    local encoded_auth
-    local credentials
-    local credential_helper
-    local credential_json
-    local username
-    local token
-
-    if [ -n "${DOCKERHUB_USERNAME:-}" ] || [ -n "${DOCKERHUB_TOKEN:-}" ]; then
-        if [ -z "${DOCKERHUB_USERNAME:-}" ] || [ -z "${DOCKERHUB_TOKEN:-}" ]; then
-            echo "ERROR: DOCKERHUB_USERNAME and DOCKERHUB_TOKEN must be set together!"
-            exit 1
-        fi
-        credentials="$DOCKERHUB_USERNAME:$DOCKERHUB_TOKEN"
-    else
-        credential_helper="$(jq -r '
-            .credHelpers["https://index.docker.io/v1/"] //
-            .credHelpers["docker.io"] //
-            .credsStore // empty
-        ' "$docker_config" 2>/dev/null)"
-        if [ -n "$credential_helper" ] &&
-           command -v "docker-credential-$credential_helper" >/dev/null 2>&1; then
-            if ! credential_json="$(printf '%s' 'https://index.docker.io/v1/' |
-                "docker-credential-$credential_helper" get)"; then
-                echo "ERROR: Unable to retrieve Docker Hub credentials!"
-                exit 1
-            fi
-            username="$(printf '%s' "$credential_json" | jq -r '.Username // empty')"
-            token="$(printf '%s' "$credential_json" | jq -r '.Secret // empty')"
-            credentials="$username:$token"
-        else
-            encoded_auth="$(jq -r '
-                .auths // {} | to_entries[] |
-                select(.key | test("docker\\.io")) |
-                .value.auth // empty
-            ' "$docker_config" 2>/dev/null | head -n 1)"
-            if [ -z "$encoded_auth" ]; then
-                echo "ERROR: Docker Hub credentials not found in '$docker_config'!"
-                exit 1
-            fi
-            if ! credentials="$(printf '%s' "$encoded_auth" | base64 --decode)"; then
-                echo "ERROR: Unable to decode Docker Hub credentials!"
-                exit 1
-            fi
-        fi
-    fi
-
-    # Use dockerhub http api to prevent utilizing features counted against 'docker use quota'
-    echo "Delete registry tag: '$image'"
-    if ! curl --fail --silent --show-error --location --request DELETE \
-        --user "$credentials" \
-        "https://hub.docker.com/v2/namespaces/$namespace/repositories/$repository/tags/$tag/"; then
-        echo "ERROR: Unable to delete registry tag '$image'!"
-        exit 1
-    fi
-    registry_tags_repo=""
-}
-
 echo_restore_cmd() {
     echo -e "\n$long_bar\n"
     echo "To restore tags to their original state, issue the following command:"
@@ -522,6 +458,8 @@ revert_repository() {
     local revert_digest
     local prod_date_tag
     local prev_date_tag
+    local verified_prod_prev_digest
+    local verified_revert_digest
     local -a revert_arches=()
     local -A prod_date_tags=()
     local -A prev_date_tags=()
@@ -534,11 +472,16 @@ revert_repository() {
         image_name_prev="$image_user/$image_repo:prod-prev-$arch"
         revert_tag="$image_user/$image_repo:revert-prev-$arch"
         if ! revert_digest="$(get_digest "$revert_tag" 2>/dev/null)"; then
-            continue
+            echo "ERROR: Revert rejected because required tag '$revert_tag' was not found!"
+            return 1
         fi
         if ! prod_prev_digest="$(get_digest "$image_name_prev")"; then
             echo "ERROR: Required tag '$image_name_prev' was not found!"
-            usage
+            return 1
+        fi
+        if [ "$revert_digest" = "$prod_prev_digest" ]; then
+            echo "ERROR: Revert rejected because tags '$revert_tag' and '$image_name_prev' already have the same digest!"
+            return 1
         fi
         prod_date_tag="$(find_date_tag_for_digest "$prod_prev_digest")"
         prev_date_tag="$(find_date_tag_for_digest "$revert_digest")"
@@ -562,7 +505,16 @@ revert_repository() {
         run_imagetools_create \
             "$(docker_image "$image_user/$image_repo:prod-prev-$arch")" \
             "$(docker_image "$image_user/$image_repo:${prev_date_tags[$arch]}")"
-        delete_registry_tag "$image_user/$image_repo:revert-prev-$arch"
+        if ! verified_prod_prev_digest="$(
+            get_digest "$image_user/$image_repo:prod-prev-$arch"
+        )" ||
+           ! verified_revert_digest="$(
+               get_digest "$image_user/$image_repo:revert-prev-$arch"
+           )" ||
+           [ "$verified_prod_prev_digest" != "$verified_revert_digest" ]; then
+            echo "ERROR: Revert verification failed because tags '$image_user/$image_repo:prod-prev-$arch' and '$image_user/$image_repo:revert-prev-$arch' do not have the same digest!"
+            return 1
+        fi
     done
 
     print_image_tags "Updated"
