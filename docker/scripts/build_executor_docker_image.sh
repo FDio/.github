@@ -28,6 +28,10 @@ push_to_docker_hub=""
 dump_dockerfile=""
 executor_docker_image=""
 gha_docker_image=""
+ghcr_docker_image=""
+ghcr_ci_image=""
+docker_hub_image=""
+docker_hub_ci_image=""
 
 usage() {
     set +x
@@ -205,12 +209,32 @@ for executor_os_name in $os_names ; do
         fi
         if [ -n "$push_to_docker_hub" ] ; then
             if [ -n "$gha_docker_image" ] ; then
-                echo "Pushing Docker Hub image '$gha_docker_image'"
-                docker push "$gha_docker_image"
+                docker_hub_image="docker.io/$gha_docker_image"
+                echo "Adding Docker Hub tag $docker_hub_image to $gha_docker_image"
+                docker tag "$gha_docker_image" "$docker_hub_image"
+                echo "Pushing Docker Hub image '$docker_hub_image'"
+                docker push "$docker_hub_image"
+                if [ -n "${GHCR_REGISTRY:-}" ] ; then
+                    ghcr_docker_image="${GHCR_REGISTRY%/}/fdio/${gha_docker_image#fdiotools/}"
+                    echo "Adding GHCR tag $ghcr_docker_image to $gha_docker_image"
+                    docker tag "$gha_docker_image" "$ghcr_docker_image"
+                    echo "Pushing GHCR image '$ghcr_docker_image'"
+                    docker push "$ghcr_docker_image"
+                fi
             fi
             if [ -n "$gha_ci_image" ] ; then
-                echo "Pushing Docker Hub image '$gha_ci_image'"
-                docker push "$gha_ci_image"
+                docker_hub_ci_image="docker.io/$gha_ci_image"
+                echo "Adding Docker Hub tag $docker_hub_ci_image to $gha_ci_image"
+                docker tag "$gha_ci_image" "$docker_hub_ci_image"
+                echo "Pushing Docker Hub image '$docker_hub_ci_image'"
+                docker push "$docker_hub_ci_image"
+                if [ -n "${GHCR_REGISTRY:-}" ] ; then
+                    ghcr_ci_image="${GHCR_REGISTRY%/}/fdio/${gha_ci_image#fdiotools/}"
+                    echo "Adding GHCR tag $ghcr_ci_image to $gha_ci_image"
+                    docker tag "$gha_ci_image" "$ghcr_ci_image"
+                    echo "Pushing GHCR image '$ghcr_ci_image'"
+                    docker push "$ghcr_ci_image"
+                fi
             fi
         fi
     fi
