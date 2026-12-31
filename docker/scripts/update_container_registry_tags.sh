@@ -28,6 +28,7 @@ image_tags=""
 digest_prod=""
 digest_prev=""
 digest_new=""
+non_interactive=0
 registry_tags_json=""
 registry_tags_repo=""
 restore_prev_tag=""
@@ -37,18 +38,18 @@ usage() {
     local script
     script="$(basename "$0")"
     echo
-    echo "Usage: $script i[nspect] <repo>"
-    echo "       $script m[ove] <repo> <prod tag> <date tag>"
-    echo "       $script p[romote] <repo> <date tag>"
-    echo "       $script r[evert] <repo>"
+    echo "Usage: $script [-y] i[nspect] <repo>"
+    echo "       $script [-y] m[ove] <repo> prod-<arch> <date>-<arch>"
+    echo "       $script [-y] p[romote] <repo> <date>"
+    echo "       $script [-y] r[evert] <repo>"
     echo
-    echo "  inspect: lists all matching registry tags and their digests"
-    echo "     move: updates one production tag (either 'prod-<arch>',"
+    echo "  inspect: lists all registry tags and digests"
+    echo "     move: moves one production tag (either 'prod-<arch>',"
     echo "           'prod-prev-<arch>' or 'revert-prev-<arch>') to a"
-    echo "           '<date tag>-<arch>'"
-    echo "  promote: moves the repository 'prod-<arch>' tag to 'prod-prev-<arch>'"
-    echo "           and moves the 'prod-<arch>' tag to '<date tag>-<arch>'"
-    echo "   revert: restores production tag using the 'revert-prev-<arch>' tags"
+    echo "           '<date>-<arch>' tag"
+    echo "  promote: finds the '<date>-<arch>' tags that match the specified date"
+    echo "           in the repository and promotes each one to production"
+    echo "   revert: restores production tags to the previous state for all arch's"
     echo
     exit 1
 }
@@ -101,7 +102,7 @@ parse_production_image_name() {
             image_arch="${tag#prod-}"
             ;;
         *)
-            echo "ERROR: Move target must use a production or 'revert-prev' tag!"
+            echo "ERROR: Move target must use a 'prod', 'prod-prev' or 'revert-prev' tag!"
             usage
             ;;
     esac
@@ -242,17 +243,16 @@ print_image_tags() {
     local digest
     local short_digest
     local id
-    local primary_tag
-    local primary_id
-    local related_tag
     local -a all_tags=()
-    local -a related_tags=()
-    local -a unassociated_tags=()
     local -A tag_ids=()
-    local -A primary_ids=()
+    local -A emitted_ids=()
+    local -A ordered_tag_names=()
     local -A emitted_tags=()
-    local -a primary_tags=()
+    local -a ordered_tags=()
+    local related_tag
+    local related_id
     local primary_role
+    local primary_tag
     local arch
 
     if [ -n "$requested_tag" ]; then
@@ -280,54 +280,53 @@ print_image_tags() {
     for primary_role in sandbox prod prod-prev revert-prev; do
         for arch in $EXECUTOR_ARCHS; do
             primary_tag="$primary_role-$arch"
-            if [ -n "${tag_ids[$primary_tag]+x}" ]; then
-                primary_tags+=("$primary_tag")
+            if [ -n "${tag_ids[$primary_tag]+x}" ] &&
+               [ -z "${ordered_tag_names[$primary_tag]+x}" ]; then
+                ordered_tags+=("$primary_tag")
+                ordered_tag_names["$primary_tag"]=1
             fi
         done
     done
-
-    for primary_tag in "${primary_tags[@]}"; do
-        if [ -n "${tag_ids[$primary_tag]+x}" ]; then
-            primary_ids["$primary_tag"]="${tag_ids[$primary_tag]}"
+    for tag in "${all_tags[@]}"; do
+        if [ -z "${ordered_tag_names[$tag]+x}" ]; then
+            ordered_tags+=("$tag")
+            ordered_tag_names["$tag"]=1
         fi
     done
 
-    for primary_tag in "${primary_tags[@]}"; do
-        if [ -z "${primary_ids[$primary_tag]+x}" ]; then
+    for tag in "${ordered_tags[@]}"; do
+        id="${tag_ids[$tag]}"
+        if [ -n "${emitted_ids[$id]+x}" ]; then
             continue
         fi
-        primary_id="${primary_ids[$primary_tag]}"
-        printf '%-12s %s\n' "$primary_id" "$primary_tag"
-        emitted_tags["$primary_tag"]=1
-        related_tags=()
+        emitted_ids["$id"]=1
+
+        for primary_role in sandbox prod prod-prev revert-prev; do
+            for arch in $EXECUTOR_ARCHS; do
+                related_tag="$primary_role-$arch"
+                if [ "${tag_ids[$related_tag]-}" = "$id" ]; then
+                    printf '%-12s %s\n' "$id" "$related_tag"
+                    emitted_tags["$related_tag"]=1
+                fi
+            done
+        done
         for related_tag in "${all_tags[@]}"; do
-            if [ "${tag_ids[$related_tag]}" = "$primary_id" ] &&
-               [ -z "${primary_ids[$related_tag]+x}" ] &&
-               [ -z "${emitted_tags[$related_tag]+x}" ]; then
-                related_tags+=("$related_tag")
+            related_id="${tag_ids[$related_tag]}"
+            if [ "$related_id" = "$id" ] &&
+               [ -z "${emitted_tags[$related_tag]+x}" ] &&
+               ! [[ "$related_tag" =~ ^[0-9]{4}_[0-9]{2}_[0-9]{2}_[0-9]{6}(_UTC)?- ]]; then
+                printf '%-12s %s\n' "$id" "$related_tag"
+                emitted_tags["$related_tag"]=1
             fi
         done
-        if [ "${#related_tags[@]}" -gt 0 ]; then
-            while IFS= read -r related_tag; do
-                [ -z "$related_tag" ] && continue
-                printf '%-12s %s\n' "$primary_id" "$related_tag"
-                emitted_tags["$related_tag"]=1
-            done < <(printf '%s\n' "${related_tags[@]}" | sort -r)
-        fi
+        for related_tag in "${all_tags[@]}"; do
+            related_id="${tag_ids[$related_tag]}"
+            if [ "$related_id" = "$id" ] &&
+               [[ "$related_tag" =~ ^[0-9]{4}_[0-9]{2}_[0-9]{2}_[0-9]{6}(_UTC)?- ]]; then
+                printf '%-12s %s\n' "$id" "$related_tag"
+            fi
+        done
     done
-
-    unassociated_tags=()
-    for tag in "${all_tags[@]}"; do
-        if [ -z "${emitted_tags[$tag]+x}" ]; then
-            unassociated_tags+=("$tag")
-        fi
-    done
-    if [ "${#unassociated_tags[@]}" -gt 0 ]; then
-        while IFS= read -r tag; do
-            [ -z "$tag" ] && continue
-            printf '%-12s %s\n' "${tag_ids[$tag]}" "$tag"
-        done < <(printf '%s\n' "${unassociated_tags[@]}" | sort -r)
-    fi
     echo -e "$short_bar\n"
 }
 
@@ -360,26 +359,55 @@ delete_registry_tag() {
     local docker_config="${DOCKER_CONFIG:-$HOME/.docker}/config.json"
     local encoded_auth
     local credentials
+    local credential_helper
+    local credential_json
+    local username
+    local token
 
-    encoded_auth="$(jq -r '
-        .auths // {} | to_entries[] |
-        select(.key | test("docker\\.io")) |
-        .value.auth // empty
-    ' "$docker_config" 2>/dev/null | head -n 1)"
-    if [ -z "$encoded_auth" ]; then
-        echo "ERROR: Docker Hub credentials not found in '$docker_config'!"
-        exit 1
-    fi
-    if ! credentials="$(printf '%s' "$encoded_auth" | base64 --decode)"; then
-        echo "ERROR: Unable to decode Docker Hub credentials!"
-        exit 1
+    if [ -n "${DOCKERHUB_USERNAME:-}" ] || [ -n "${DOCKERHUB_TOKEN:-}" ]; then
+        if [ -z "${DOCKERHUB_USERNAME:-}" ] || [ -z "${DOCKERHUB_TOKEN:-}" ]; then
+            echo "ERROR: DOCKERHUB_USERNAME and DOCKERHUB_TOKEN must be set together!"
+            exit 1
+        fi
+        credentials="$DOCKERHUB_USERNAME:$DOCKERHUB_TOKEN"
+    else
+        credential_helper="$(jq -r '
+            .credHelpers["https://index.docker.io/v1/"] //
+            .credHelpers["docker.io"] //
+            .credsStore // empty
+        ' "$docker_config" 2>/dev/null)"
+        if [ -n "$credential_helper" ] &&
+           command -v "docker-credential-$credential_helper" >/dev/null 2>&1; then
+            if ! credential_json="$(printf '%s' 'https://index.docker.io/v1/' |
+                "docker-credential-$credential_helper" get)"; then
+                echo "ERROR: Unable to retrieve Docker Hub credentials!"
+                exit 1
+            fi
+            username="$(printf '%s' "$credential_json" | jq -r '.Username // empty')"
+            token="$(printf '%s' "$credential_json" | jq -r '.Secret // empty')"
+            credentials="$username:$token"
+        else
+            encoded_auth="$(jq -r '
+                .auths // {} | to_entries[] |
+                select(.key | test("docker\\.io")) |
+                .value.auth // empty
+            ' "$docker_config" 2>/dev/null | head -n 1)"
+            if [ -z "$encoded_auth" ]; then
+                echo "ERROR: Docker Hub credentials not found in '$docker_config'!"
+                exit 1
+            fi
+            if ! credentials="$(printf '%s' "$encoded_auth" | base64 --decode)"; then
+                echo "ERROR: Unable to decode Docker Hub credentials!"
+                exit 1
+            fi
+        fi
     fi
 
     # Use dockerhub http api to prevent utilizing features counted against 'docker use quota'
     echo "Delete registry tag: '$image'"
     if ! curl --fail --silent --show-error --location --request DELETE \
         --user "$credentials" \
-        "https://hub.docker.com/v2/namespaces/$namespace/repositories/$repository/tags/$tag"; then
+        "https://hub.docker.com/v2/namespaces/$namespace/repositories/$repository/tags/$tag/"; then
         echo "ERROR: Unable to delete registry tag '$image'!"
         exit 1
     fi
@@ -398,8 +426,12 @@ confirm() {
     local prompt="$1"
     local yn
 
+    if [ "$non_interactive" -eq 1 ]; then
+        return 0
+    fi
+
     while true; do
-        read -r -p "$prompt (yes/no)? " yn
+        read -r -p "$prompt (yes/no)? " yn </dev/tty
         case "${yn:0:1}" in
             y|Y) return 0 ;;
             n|N) echo "Aborting..."; exit 1 ;;
@@ -446,7 +478,40 @@ promote_new_image() {
         "$(docker_image "$image_user/$image_repo:revert-prev-$image_arch")" \
         "$(docker_image "$image_user/$image_repo:$restore_prev_tag")"
     print_image_tags "Updated"
+    if [ "$non_interactive" -eq 0 ]; then
+        read -r -p "Press <Enter> to continue..." </dev/tty
+    fi
     echo_restore_cmd
+}
+
+promote_repository() {
+    local repository="$1"
+    local date="$2"
+    local tags
+    local tag
+    local arch
+
+    parse_repository_name "$repository"
+    if ! [[ "$date" =~ ^[0-9]{4}_[0-9]{2}_[0-9]{2}_[0-9]{6}(_UTC)?$ ]]; then
+        echo "ERROR: Invalid date '$date'!"
+        usage
+    fi
+    image_arch=""
+    load_registry_tags || exit 1
+    tags="$(get_registry_tags | grep -F -- "$date-" || true)"
+    if [ -z "$tags" ]; then
+        echo "ERROR: Unable to find tags matching '$date' in '$repository'!"
+        usage
+    fi
+
+    for arch in $EXECUTOR_ARCHS; do
+        while IFS= read -r tag; do
+            [ -z "$tag" ] && continue
+            parse_image_name "$repository:$tag"
+            verify_image_name
+            promote_new_image
+        done < <(printf '%s\n' "$tags" | grep -E -- "-$arch$" || true)
+    done
 }
 
 revert_repository() {
@@ -468,9 +533,8 @@ revert_repository() {
         image_name_prod="$image_user/$image_repo:prod-$arch"
         image_name_prev="$image_user/$image_repo:prod-prev-$arch"
         revert_tag="$image_user/$image_repo:revert-prev-$arch"
-        if ! revert_digest="$(get_digest "$revert_tag")"; then
-            echo "ERROR: Required tag '$revert_tag' was not found!"
-            usage
+        if ! revert_digest="$(get_digest "$revert_tag" 2>/dev/null)"; then
+            continue
         fi
         if ! prod_prev_digest="$(get_digest "$image_name_prev")"; then
             echo "ERROR: Required tag '$image_name_prev' was not found!"
@@ -482,6 +546,10 @@ revert_repository() {
         prod_date_tags["$arch"]="$prod_date_tag"
         prev_date_tags["$arch"]="$prev_date_tag"
     done
+
+    if [ "${#revert_arches[@]}" -eq 0 ]; then
+        return 0
+    fi
 
     image_arch=""
     print_image_tags "Current"
@@ -535,6 +603,7 @@ move_image_tag() {
         fi
     else
         require_image "$production_tag"
+        production_digest="$(get_digest "$production_tag")"
     fi
     print_image_tags "Current"
     date_digest="$(get_digest "$date_tag")"
@@ -551,6 +620,11 @@ move_image_tag() {
 }
 
 must_be_run_as_root_or_docker_group
+
+if [ "${1:-}" = "-y" ]; then
+    non_interactive=1
+    shift
+fi
 
 if [ "$#" -lt 1 ]; then
     usage
@@ -608,20 +682,10 @@ if [ "$action" = "move" ]; then
 fi
 
 if [ "$action" = "promote" ]; then
-    promote_repo="$1"
-    parse_repository_name "$promote_repo"
-    promote_image="$promote_repo:$2"
-    parse_image_name "$promote_image"
+    promote_repository "$1" "$2"
+    exit 0
 else
     parse_image_name "$1"
 fi
 
 verify_image_name
-
-case "$action" in
-    promote)
-        [ "$image_version" != "prod" ] ||
-            { echo "ERROR: New image must have a unique date/time tag!"; usage; }
-        promote_new_image
-        ;;
-esac
