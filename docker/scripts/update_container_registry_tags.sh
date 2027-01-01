@@ -480,8 +480,7 @@ revert_repository() {
             return 1
         fi
         if [ "$revert_digest" = "$prod_prev_digest" ]; then
-            echo "ERROR: Revert rejected because tags '$revert_tag' and '$image_name_prev' already have the same digest!"
-            return 1
+            echo "WARNING: Tags '$revert_tag' and '$image_name_prev' already have the same digest; continuing to check other architectures."
         fi
         prod_date_tag="$(find_date_tag_for_digest "$prod_prev_digest")"
         prev_date_tag="$(find_date_tag_for_digest "$revert_digest")"
