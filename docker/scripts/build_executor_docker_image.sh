@@ -217,9 +217,11 @@ for executor_os_name in $os_names ; do
                 if [ -n "${GHCR_REGISTRY:-}" ] ; then
                     ghcr_docker_image="${GHCR_REGISTRY%/}/fdio/${gha_docker_image#fdiotools/}"
                     echo "Adding GHCR tag $ghcr_docker_image to $gha_docker_image"
-                    docker tag "$gha_docker_image" "$ghcr_docker_image"
+                    # TODO: once push to docker.io is removed, also remove the ''|| true' below
+                    docker tag "$gha_docker_image" "$ghcr_docker_image" || true
                     echo "Pushing GHCR image '$ghcr_docker_image'"
-                    docker push "$ghcr_docker_image"
+                    # TODO: once push to docker.io is removed, also remove the ''|| true' below
+                    docker push "$ghcr_docker_image" || true
                 fi
             fi
             if [ -n "$gha_ci_image" ] ; then
@@ -231,9 +233,11 @@ for executor_os_name in $os_names ; do
                 if [ -n "${GHCR_REGISTRY:-}" ] ; then
                     ghcr_ci_image="${GHCR_REGISTRY%/}/fdio/${gha_ci_image#fdiotools/}"
                     echo "Adding GHCR tag $ghcr_ci_image to $gha_ci_image"
-                    docker tag "$gha_ci_image" "$ghcr_ci_image"
+                    # TODO: once push to docker.io is removed, also remove the ''|| true' below
+                    docker tag "$gha_ci_image" "$ghcr_ci_image" || true
                     echo "Pushing GHCR image '$ghcr_ci_image'"
-                    docker push "$ghcr_ci_image"
+                    # TODO: once push to docker.io is removed, also remove the ''|| true' below
+                    docker push "$ghcr_ci_image" || true
                 fi
             fi
         fi
